@@ -117,6 +117,7 @@
 .grade-date-field { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .project-field .grade-date-field input { width: auto; max-width: 100%; }
 .course-grades { container-type: inline-size; }
+.course-grades + .course-grades { margin-block-start: 24px; }
 .course-grades-heading, .grades-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .course-grades-heading { justify-content: space-between; margin-block-end: 14px; }
 .project-field.grade-sort { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

@@ -1,3 +1,4 @@
+import { isMeetingFormat, type MeetingFormat } from "./meetings";
 import { action, call, isRecord } from "./registry";
 
 export type CaptureKind = "task" | "idea";
@@ -8,7 +9,12 @@ export type TrashItem = { id: string; kind: TrashKind; title: string; deletedAt:
 export type Dependency = { taskId: string; prerequisiteId: string };
 export type Letter = { label: string; threshold: number };
 export type Version = { id: number; recordedAt: string; snapshot: Record<string, unknown> };
-export type CalendarEvent = { id: string; kind: "task" | "milestone"; projectId: string; project: string; title: string; due: string; sessionId: string | null };
+type CalendarDeadline = { id: string; kind: "task" | "milestone"; projectId: string; project: string; title: string; due: string; sessionId: string | null };
+export type CalendarMeeting = {
+  id: string; kind: "meeting"; courseId: string; title: string; due: string;
+  startTime: string; endTime: string; timeZone: string; format: MeetingFormat;
+};
+export type CalendarEvent = CalendarDeadline | CalendarMeeting;
 export type CourseReport = { id: string; name: string; weighted: number; assessed: number; assigned: number; threshold: number | null; letter: string | null; result: string };
 
 const string = (value: unknown): value is string => typeof value === "string";
@@ -38,9 +44,15 @@ export const organizer = {
   history: (kind: HistoryKind, id: string) => list("list_item_history", (v): v is Version =>
     isRecord(v) && number(v.id) && string(v.recordedAt) && isRecord(v.snapshot), { kind, id }),
   restore: (kind: HistoryKind, id: string, version: number) => action("restore_item_version", { kind, id, version }),
-  calendar: (project: string | null, session: string | null) => list("list_calendar", (v): v is CalendarEvent =>
-    isRecord(v) && string(v.id) && string(v.projectId) && string(v.project) && string(v.title) && string(v.due) &&
-    nullableString(v.sessionId) && (v.kind === "task" || v.kind === "milestone"), { project, session }),
+  calendar: (project: string | null, session: string | null, range: { start: string; end: string }) =>
+    list("list_calendar", (v): v is CalendarEvent => {
+      if (!isRecord(v) || !string(v.id) || !string(v.title) || !string(v.due)) return false;
+      if (v.kind === "meeting") {
+        return string(v.courseId) && string(v.startTime) && string(v.endTime) && string(v.timeZone) && isMeetingFormat(v.format);
+      }
+      return (v.kind === "task" || v.kind === "milestone") && string(v.projectId) && string(v.project) &&
+        nullableString(v.sessionId);
+    }, { project, session, range }),
   report: (session: string) => list("get_session_report", (v): v is CourseReport =>
     isRecord(v) && string(v.id) && string(v.name) && number(v.weighted) && number(v.assessed) &&
     number(v.assigned) && nullableNumber(v.threshold) && nullableString(v.letter) && string(v.result), { session }),

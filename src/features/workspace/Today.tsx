@@ -33,7 +33,7 @@ export function Today() {
   return <>
     <PageHeading title="Aujourd’hui" description={titleDate.format(now)}>
       <div className="hub-actions">
-        <Link className="button" to="/aujourdhui/calendrier"><CalendarDays size={15} aria-hidden="true" /> Calendrier</Link>
+        <Link className="button" to="/aujourdhui"><CalendarDays size={15} aria-hidden="true" /> Calendrier</Link>
         <Link className="button button-primary" to="/aujourdhui/boite"><Inbox size={15} aria-hidden="true" /> Saisie rapide</Link>
       </div>
     </PageHeading>

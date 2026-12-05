@@ -30,7 +30,7 @@ export default function App() {
   const cloudSync = useCloudSync();
   const updates = useUpdates();
   const links = updates.version ? [...navigation, updatesLink] : navigation;
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const current = links.find(({ path }) => pathname === path || pathname.startsWith(path + "/")) ?? navigation[0];
 
   return (
@@ -75,9 +75,10 @@ export default function App() {
           </nav>}
           <Suspense fallback={<p className="quiet-text" role="status">Chargement…</p>}>
             <Routes>
-              <Route path="/aujourdhui" element={<Today />} />
+              <Route path="/aujourdhui" element={<Calendar />} />
+              <Route path="/aujourdhui/a-faire" element={<Today />} />
               <Route path="/aujourdhui/boite" element={<Inbox />} />
-              <Route path="/aujourdhui/calendrier" element={<Calendar />} />
+              <Route path="/aujourdhui/calendrier" element={<Navigate to={{ pathname: "/aujourdhui", search }} replace />} />
               <Route path="/reglages/corbeille" element={<Trash />} />
               <Route path="/sessions" element={<Sessions />} />
               <Route path="/projets" element={<Projects />} />

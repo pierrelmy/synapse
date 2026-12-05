@@ -61,6 +61,11 @@
     "allow-save-course-letters",
     "allow-list-item-history",
     "allow-restore-item-version",
+    "allow-list-course-meetings",
+    "allow-save-course-meeting",
+    "allow-remove-course-meeting",
+    "allow-get-calendar-course-selection",
+    "allow-change-calendar-course-selection",
     "allow-list-calendar",
     "allow-get-session-report",
     "allow-export-workspace-report"

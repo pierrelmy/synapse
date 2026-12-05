@@ -44,6 +44,12 @@ const TABLES: &[(&str, &str)] = &[
     ("task_dependencies", "project_id,task_id,prerequisite_id"),
     ("course_letters", "course_id,label,threshold"),
     ("item_history", "id,kind,subject,recorded_at,snapshot"),
+    (
+        "course_meetings",
+        "id,course_id,start_date,end_date,start_time,end_time,time_zone,format,interval_weeks,weekdays",
+    ),
+    ("calendar_hidden_courses", "course_id"),
+    ("calendar_settings", "id,show_all_courses"),
 ];
 
 #[derive(Serialize)]
@@ -161,10 +167,10 @@ fn attachment_names(db: &Connection) -> Result<Vec<String>, AppError> {
 }
 
 fn tables_for_version(version: u32) -> &'static [(&'static str, &'static str)] {
-    if version == 9 {
-        &TABLES[..TABLES.len() - 4]
-    } else {
-        TABLES
+    match version {
+        9 => &TABLES[..11],
+        10 | 11 => &TABLES[..15],
+        _ => TABLES,
     }
 }
 
@@ -511,6 +517,28 @@ mod tests {
                 let session = workspace::sessions(db)?.sessions[0].id.parse().unwrap();
                 workspace::assign(db, MemberKind::Project, project_id, Some(session))?;
                 workspace::assign(db, MemberKind::Course, course_id, Some(session))?;
+                super::super::meetings::save(
+                    db,
+                    course_id,
+                    None,
+                    serde_json::from_value(serde_json::json!({
+                        "startDate": "2027-02-20",
+                        "endDate": "2027-02-20",
+                        "startTime": "09:00",
+                        "endTime": "10:00",
+                        "timeZone": "America/Toronto",
+                        "intervalWeeks": 0,
+                        "weekdays": []
+                    }))
+                    .unwrap(),
+                )?;
+                super::super::meetings::change_selection(
+                    db,
+                    super::super::meetings::SelectionChange::Course {
+                        course_id,
+                        visible: false,
+                    },
+                )?;
                 Ok(course_id)
             })
             .unwrap();
@@ -543,6 +571,14 @@ mod tests {
                 );
                 assert_eq!(detail.grades[0].date.as_deref(), Some("2027-02-15"));
                 assert!(workspace::sessions(db)?.sessions[0].archived);
+                let meetings =
+                    serde_json::to_value(super::super::meetings::list(db, course)?).unwrap();
+                assert_eq!(meetings[0]["format"], "in_person");
+                assert_eq!(meetings[0]["startDate"], "2027-02-20");
+                let selection =
+                    serde_json::to_value(super::super::meetings::selection(db)?).unwrap();
+                assert_eq!(selection["showAll"], false);
+                assert_eq!(selection["hidden"][0], course.to_string());
                 Ok(())
             })
             .unwrap();

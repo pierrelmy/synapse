@@ -274,7 +274,7 @@ function SessionDeadlines({ session, projects }: { session: string; projects: Me
   const now = new Date();
   return <section className="session-panel" aria-labelledby="session-deadlines">
     <header><h3 id="session-deadlines"><CalendarDays size={17} aria-hidden="true" /> Échéances</h3>
-      <Link className="session-calendar-link" to={`/aujourdhui/calendrier?session=${session}`}>Calendrier <ChevronRight size={14} aria-hidden="true" /></Link>
+      <Link className="session-calendar-link" to={`/aujourdhui?session=${session}`}>Calendrier <ChevronRight size={14} aria-hidden="true" /></Link>
     </header>
     {query.isPending && <p className="session-empty quiet-text" role="status">Chargement des échéances…</p>}
     {query.isError && <div className="session-empty"><p role="alert" className="error-text">{errorMessage(query.error)}</p>

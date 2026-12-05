@@ -647,7 +647,7 @@ pub async fn restore_backup(registry: Registry<'_>, token: Uuid) -> Result<(), A
     .await
 }
 
-use crate::storage::{organizer, reports};
+use crate::storage::{meetings, organizer, reports};
 
 #[tauri::command]
 pub async fn list_inbox(registry: Registry<'_>) -> Result<Vec<organizer::Capture>, AppError> {
@@ -759,12 +759,58 @@ pub async fn restore_item_version(
 }
 
 #[tauri::command]
+pub async fn list_course_meetings(
+    registry: Registry<'_>,
+    course: Uuid,
+) -> Result<Vec<meetings::Meeting>, AppError> {
+    access(registry, move |db| meetings::list(db, course)).await
+}
+
+#[tauri::command]
+pub async fn save_course_meeting(
+    registry: Registry<'_>,
+    course: Uuid,
+    id: Option<Uuid>,
+    input: meetings::MeetingInput,
+) -> Result<(), AppError> {
+    access(registry, move |db| meetings::save(db, course, id, input)).await
+}
+
+#[tauri::command]
+pub async fn remove_course_meeting(
+    registry: Registry<'_>,
+    course: Uuid,
+    id: Uuid,
+) -> Result<(), AppError> {
+    access(registry, move |db| meetings::remove(db, course, id)).await
+}
+
+#[tauri::command]
+pub async fn get_calendar_course_selection(
+    registry: Registry<'_>,
+) -> Result<meetings::Selection, AppError> {
+    access(registry, meetings::selection).await
+}
+
+#[tauri::command]
+pub async fn change_calendar_course_selection(
+    registry: Registry<'_>,
+    change: meetings::SelectionChange,
+) -> Result<meetings::Selection, AppError> {
+    access(registry, move |db| meetings::change_selection(db, change)).await
+}
+
+#[tauri::command]
 pub async fn list_calendar(
     registry: Registry<'_>,
     project: Option<Uuid>,
     session: Option<Uuid>,
+    range: Option<meetings::DateRange>,
 ) -> Result<Vec<reports::Event>, AppError> {
-    access(registry, move |db| reports::calendar(db, project, session)).await
+    access(registry, move |db| {
+        reports::calendar(db, project, session, range)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -786,7 +832,7 @@ pub async fn export_workspace_report(
     with_store(registry, move |store| {
         let (name, extension, label, content) = match format.as_str() {
             "ics" => (
-                "Synapse-echeances.ics",
+                "Synapse-calendrier.ics",
                 "ics",
                 "Calendrier",
                 store.access(|db| reports::ics(db, project, session))?,

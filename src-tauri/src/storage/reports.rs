@@ -2,12 +2,12 @@ use rusqlite::{Connection, params};
 use serde::Serialize;
 use uuid::Uuid;
 
-use super::{grades, organizer, storage_error};
+use super::{grades, meetings, organizer, storage_error};
 use crate::domain::AppError;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Event {
+pub struct Deadline {
     id: String,
     kind: String,
     project_id: String,
@@ -17,12 +17,23 @@ pub struct Event {
     session_id: Option<String>,
 }
 
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum Event {
+    Deadline(Deadline),
+    Meeting(meetings::Occurrence),
+}
+
 pub fn calendar(
     db: &Connection,
     project: Option<Uuid>,
     session: Option<Uuid>,
+    range: Option<meetings::DateRange>,
 ) -> Result<Vec<Event>, AppError> {
-    let mut statement=db.prepare(
+    if range.is_some_and(|range| range.end < range.start) {
+        return Err(AppError::WorkspaceMissing);
+    }
+    let mut statement = db.prepare(
         "WITH events(id,kind,project_id,project,title,due,session_id) AS (
            SELECT t.id,'task',p.id,p.name,t.title,coalesce(t.due_date,m.due_date),p.session_id
            FROM active_tasks t JOIN active_projects p ON p.id=t.project_id LEFT JOIN milestones m ON m.id=t.milestone_id
@@ -30,16 +41,19 @@ pub fn calendar(
            SELECT m.id,'milestone',p.id,p.name,m.title,m.due_date,p.session_id
            FROM milestones m JOIN active_projects p ON p.id=m.project_id
         ) SELECT * FROM events WHERE due IS NOT NULL AND (?1 IS NULL OR project_id=?1)
-          AND (?2 IS NULL OR session_id=?2) ORDER BY due,title,id"
+          AND (?2 IS NULL OR session_id=?2) AND (?3 IS NULL OR due>=?3) AND (?4 IS NULL OR due<=?4)
+          ORDER BY due,title,id"
     ).map_err(storage_error)?;
-    statement
+    let mut events = statement
         .query_map(
             params![
                 project.map(|id| id.to_string()),
-                session.map(|id| id.to_string())
+                session.map(|id| id.to_string()),
+                range.map(|range| range.start.to_string()),
+                range.map(|range| range.end.to_string()),
             ],
             |r| {
-                Ok(Event {
+                Ok(Event::Deadline(Deadline {
                     id: r.get(0)?,
                     kind: r.get(1)?,
                     project_id: r.get(2)?,
@@ -47,12 +61,18 @@ pub fn calendar(
                     title: r.get(4)?,
                     due: r.get(5)?,
                     session_id: r.get(6)?,
-                })
+                }))
             },
         )
         .map_err(storage_error)?
-        .collect::<Result<_, _>>()
-        .map_err(storage_error)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(storage_error)?;
+    events.extend(
+        meetings::occurrences(db, session, range)?
+            .into_iter()
+            .map(Event::Meeting),
+    );
+    Ok(events)
 }
 
 fn ics_text(value: &str) -> String {
@@ -87,24 +107,41 @@ pub fn ics(
         .query_row("SELECT strftime('%Y%m%dT%H%M%SZ','now')", [], |r| r.get(0))
         .map_err(storage_error)?;
     let mut text = String::from(
-        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Synapse//Echeances//FR\r\nCALSCALE:GREGORIAN\r\n",
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Synapse//Calendrier//FR\r\nCALSCALE:GREGORIAN\r\n",
     );
-    for event in calendar(db, project, session)? {
+    for event in calendar(db, project, session, None)? {
         text.push_str("BEGIN:VEVENT\r\n");
-        ics_line(
-            &mut text,
-            &format!("UID:{}-{}@nexus.local", event.kind, event.id),
-        );
         ics_line(&mut text, &format!("DTSTAMP:{stamp}"));
-        ics_line(
-            &mut text,
-            &format!("DTSTART;VALUE=DATE:{}", event.due.replace('-', "")),
-        );
-        ics_line(&mut text, &format!("SUMMARY:{}", ics_text(&event.title)));
-        ics_line(
-            &mut text,
-            &format!("DESCRIPTION:{}", ics_text(&event.project)),
-        );
+        match event {
+            Event::Deadline(event) => {
+                ics_line(
+                    &mut text,
+                    &format!("UID:{}-{}@nexus.local", event.kind, event.id),
+                );
+                ics_line(
+                    &mut text,
+                    &format!("DTSTART;VALUE=DATE:{}", event.due.replace('-', "")),
+                );
+                ics_line(&mut text, &format!("SUMMARY:{}", ics_text(&event.title)));
+                ics_line(
+                    &mut text,
+                    &format!("DESCRIPTION:{}", ics_text(&event.project)),
+                );
+            }
+            Event::Meeting(event) => {
+                ics_line(&mut text, &format!("UID:meeting-{}@nexus.local", event.id));
+                ics_line(
+                    &mut text,
+                    &format!("DTSTART:{}", event.start.strftime("%Y%m%dT%H%M%SZ")),
+                );
+                ics_line(
+                    &mut text,
+                    &format!("DTEND:{}", event.end.strftime("%Y%m%dT%H%M%SZ")),
+                );
+                ics_line(&mut text, &format!("SUMMARY:{}", ics_text(&event.title)));
+                ics_line(&mut text, &format!("DESCRIPTION:{}", event.format.label()));
+            }
+        }
         text.push_str("END:VEVENT\r\n");
     }
     text.push_str("END:VCALENDAR\r\n");
@@ -214,6 +251,99 @@ mod tests {
             workspace::{self, MemberKind},
         },
     };
+
+    #[test]
+    fn calendar_and_export_share_recurring_meetings_and_course_filters() {
+        let mut db = Connection::open_in_memory().unwrap();
+        initialize(&mut db).unwrap();
+        let course: Uuid = grades::save_course(
+            &db,
+            None,
+            CourseInput {
+                name: "Analyse".into(),
+                pass_threshold: None,
+            },
+        )
+        .unwrap()
+        .id
+        .parse()
+        .unwrap();
+        workspace::save_session(&db, None, "Hiver".into(), false).unwrap();
+        let session: Uuid = workspace::sessions(&db).unwrap().sessions[0]
+            .id
+            .parse()
+            .unwrap();
+        workspace::assign(&db, MemberKind::Course, course, Some(session)).unwrap();
+
+        let input = serde_json::from_value(serde_json::json!({
+            "startDate": "2027-03-07",
+            "endDate": "2027-03-21",
+            "startTime": "09:00",
+            "endTime": "10:15",
+            "timeZone": "America/Toronto",
+            "format": "hybrid",
+            "intervalWeeks": 2,
+            "weekdays": [1, 7]
+        }))
+        .unwrap();
+        meetings::save(&db, course, None, input).unwrap();
+        let range = meetings::DateRange {
+            start: "2027-03-08".parse().unwrap(),
+            end: "2027-03-21".parse().unwrap(),
+        };
+        let events = calendar(&db, Some(Uuid::new_v4()), Some(session), Some(range)).unwrap();
+        let events = serde_json::to_value(events).unwrap();
+        assert_eq!(events.as_array().unwrap().len(), 2);
+        assert_eq!(events[0]["due"], "2027-03-15");
+        assert_eq!(events[1]["due"], "2027-03-21");
+        assert_eq!(events[1]["startTime"], "09:00");
+        assert_eq!(events[1]["courseId"], course.to_string());
+        assert_eq!(events[1]["kind"], "meeting");
+
+        let archive = ics(&db, None, Some(session)).unwrap();
+        assert!(archive.contains("DTSTART:20270307T140000Z"));
+        assert!(archive.contains("DTSTART:20270315T130000Z"));
+        assert!(archive.contains("DTSTART:20270321T130000Z"));
+        assert!(archive.contains("DTEND:20270321T141500Z"));
+        assert!(archive.contains(&format!(
+            "UID:meeting-{}@nexus.local",
+            events[1]["id"].as_str().unwrap()
+        )));
+        assert!(
+            !ics(&db, None, Some(Uuid::new_v4()))
+                .unwrap()
+                .contains("VEVENT")
+        );
+
+        let change = serde_json::from_value(serde_json::json!({
+            "kind": "course",
+            "courseId": course.to_string(),
+            "visible": false,
+        }))
+        .unwrap();
+        meetings::change_selection(&db, change).unwrap();
+        assert!(
+            calendar(&db, None, Some(session), Some(range))
+                .unwrap()
+                .is_empty()
+        );
+        assert!(!ics(&db, None, Some(session)).unwrap().contains("VEVENT"));
+        meetings::change_selection(&db, meetings::SelectionChange::Mode { show_all: true })
+            .unwrap();
+        assert_eq!(
+            calendar(&db, None, Some(session), Some(range))
+                .unwrap()
+                .len(),
+            2
+        );
+        meetings::change_selection(&db, meetings::SelectionChange::Mode { show_all: false })
+            .unwrap();
+        assert!(
+            calendar(&db, None, Some(session), Some(range))
+                .unwrap()
+                .is_empty()
+        );
+    }
 
     #[test]
     fn exports_scoped_calendar_and_session_results() {

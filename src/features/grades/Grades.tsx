@@ -9,6 +9,7 @@ import { errorMessage } from "../../api/registry";
 import { PageHeading } from "../../ui/PageHeading";
 import { BackLink } from "../projects/ProjectNavigation";
 import { CourseProgress, GradePercent, WeightedPoints } from "./CourseProgress";
+import { CourseMeetings } from "./CourseMeetings";
 import { LetterScale, letterFor, useLetterScale } from "./LetterScale";
 import { AssessmentForm, CourseForm, formatScorePoints } from "./GradeForms";
 import { GradeSimulator } from "./GradeSimulator";
@@ -68,7 +69,10 @@ export function Grades() {
       </PageHeading>
       {creating && <CourseForm onCancel={() => setCreating(false)} onSave={async (input) => {
         const course = await gradesRegistry.saveCourse(null, input);
-        await cache.invalidateQueries({ queryKey: coursesKey });
+        await Promise.all([
+          cache.invalidateQueries({ queryKey: coursesKey }),
+          cache.invalidateQueries({ queryKey: ["sessions"] }),
+        ]);
         navigate(`/notes/${course.id}`);
       }} />}
       {query.isPending && <p role="status" className="quiet-text">Chargement des cours…</p>}
@@ -171,10 +175,15 @@ function CourseContent({ detail: { course, grades } }: { detail: CourseDetail })
       {editor === "course" && <CourseForm course={course} onCancel={() => setEditor(null)}
         onSave={async (input) => {
           await gradesRegistry.saveCourse(course.id, input);
-          await refreshCourse();
+          await Promise.all([
+            refreshCourse(),
+            cache.invalidateQueries({ queryKey: ["sessions"] }),
+            cache.invalidateQueries({ queryKey: ["calendar"] }),
+          ]);
           setEditor(null);
         }} />}
 
+      <CourseMeetings key={course.id} course={course.id} />
       <section className="course-grades" aria-labelledby="course-grades-title">
         <div className="course-grades-heading">
           <h2 id="course-grades-title">Notes du cours</h2>
@@ -232,7 +241,12 @@ function CourseContent({ detail: { course, grades } }: { detail: CourseDetail })
         onConfirm={async () => {
           if (removal.kind === "course") {
             await gradesRegistry.removeCourse(course.id);
-            await cache.invalidateQueries({ queryKey: coursesKey });
+            await Promise.all([
+              cache.invalidateQueries({ queryKey: coursesKey }),
+              cache.invalidateQueries({ queryKey: ["sessions"] }),
+              cache.invalidateQueries({ queryKey: ["calendar"] }),
+              cache.invalidateQueries({ queryKey: ["calendar-course-selection"] }),
+            ]);
             navigate("/notes", { replace: true });
           } else {
             await gradesRegistry.removeGrade(course.id, removal.id);
@@ -300,7 +314,7 @@ function RemovalDialog({ removal, onClose, onConfirm }: {
     <dialog className="grade-dialog" ref={dialog} aria-labelledby={titleId} aria-describedby={descriptionId}
       onCancel={(event) => { event.preventDefault(); if (!pending) onClose(); }}>
       <h2 id={titleId}>{isCourse ? "Supprimer le cours ?" : "Supprimer la note ?"}</h2>
-      <p id={descriptionId}>{isCourse ? `« ${removal.name} » et toutes ses notes seront supprimés.` :
+      <p id={descriptionId}>{isCourse ? `« ${removal.name} » ainsi que ses notes et ses séances seront supprimés.` :
         `La note « ${removal.name} » sera supprimée.`}</p>
       {error && <p role="alert" className="error-text">{error}</p>}
       <div className="form-actions">

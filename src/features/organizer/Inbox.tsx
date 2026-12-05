@@ -29,7 +29,7 @@ export function Inbox() {
   }
 
   return <>
-    <BackLink to="/aujourdhui" label="Aujourd’hui" />
+    <BackLink to="/aujourdhui" label="Accueil" />
     <PageHeading title="Boîte de réception" description="Capture une tâche ou une idée, puis range-la dans un projet." />
     <form className="project-form hub-form" onSubmit={(event) => void capture(event)}>
       <label className="project-field">Titre

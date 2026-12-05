@@ -54,7 +54,11 @@ jobs:
         ~/.cargo/registry/index
         ~/.cargo/registry/cache
         src-tauri/target/release/build
+        src-tauri/target/release/.fingerprint
+        src-tauri/target/release/deps
         src-tauri/target/aarch64-apple-darwin/release/build
+        src-tauri/target/aarch64-apple-darwin/release/.fingerprint
+        src-tauri/target/aarch64-apple-darwin/release/deps
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -82,7 +86,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ env.RELEASE_CACHE_PATHS }}
-          key: release-rust-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.RUSTUP_TOOLCHAIN }}-${{ steps.xcode.outputs.build }}-${{ hashFiles('src-tauri/Cargo.toml', 'src-tauri/Cargo.lock', 'src-tauri/tauri.conf.json') }}
+          key: release-rust-v2-${{ runner.os }}-${{ runner.arch }}-${{ env.RUSTUP_TOOLCHAIN }}-${{ steps.xcode.outputs.build }}-${{ hashFiles('src-tauri/Cargo.toml', 'src-tauri/Cargo.lock', 'src-tauri/tauri.conf.json') }}
       - run: npm ci
       - run: npm ci --ignore-scripts
         working-directory: scripts/release

@@ -1,21 +1,24 @@
 import { Link } from "react-router-dom";
 import { meetingFormats } from "../../api/meetings";
-import type { CalendarEvent, CalendarMeeting } from "../../api/organizer";
+import { useDateTime } from "../appearance/dateTime";
+import type { DisplayEvent, DisplayMeeting } from "./calendarEvents";
 import { deadlinePath } from "../../api/workspace";
-import { dateKey, fullDay, shiftDays, shortDay, weekdayIndex, weekdays } from "./calendarDates";
+import { dateKey, shiftDays, shortDay, weekdayIndex, weekdays } from "./calendarDates";
 
 type PeriodProps = {
   start: Date;
   today: string;
-  events: Map<string, CalendarEvent[]>;
+  events: Map<string, DisplayEvent[]>;
   openDay: (day: string) => void;
 };
 
-const eventKey = (event: CalendarEvent) => `${event.kind}-${event.id}`;
-const eventPath = (event: CalendarEvent) => event.kind === "meeting" ? `/notes/${event.courseId}` : deadlinePath(event);
-const timeSlot = (event: CalendarMeeting) => `${event.startTime}–${event.endTime}`;
+const eventKey = (event: DisplayEvent) => `${event.kind}-${event.id}`;
+const eventPath = (event: DisplayEvent) => event.kind === "meeting" ? `/notes/${event.courseId}` : deadlinePath(event);
+const timeSlot = (event: DisplayMeeting, formatTime: (value: number) => string) =>
+  `${formatTime(event.startMinute)}–${formatTime(event.endMinute)}`;
 
 export function CalendarMonth({ start, end, today, selected, events, openDay }: PeriodProps & { end: Date; selected: string }) {
+  const { formatDate, formatTime } = useDateTime();
   const offset = weekdayIndex(start);
   const length = Math.ceil((offset + end.getUTCDate()) / 7) * 7;
   return <div className="calendar-grid">
@@ -27,12 +30,12 @@ export function CalendarMonth({ start, end, today, selected, events, openDay }: 
       const items = events.get(key) ?? [];
       return <button className="calendar-day" type="button" key={key} data-selected={key === selected}
         aria-current={key === today ? "date" : undefined}
-        aria-label={`Ouvrir le ${fullDay.format(day)}, ${items.length} ${items.length === 1 ? "événement" : "événements"}`}
+        aria-label={`Ouvrir le ${formatDate(key, "full")}, ${items.length} ${items.length === 1 ? "événement" : "événements"}`}
         onClick={() => openDay(key)}>
         <span className="calendar-day-number">{day.getUTCDate()}{items.length > 0 && <small>{items.length}</small>}</span>
         <span className="calendar-day-events" aria-hidden="true">
           {items.slice(0, 2).map((event) => <span key={eventKey(event)} data-meeting={event.kind === "meeting"}>
-            {event.kind === "meeting" && `${event.startTime} `}{event.title}
+            {event.kind === "meeting" && `${formatTime(event.startMinute)} `}{event.title}
           </span>)}
         </span>
       </button>;
@@ -40,14 +43,15 @@ export function CalendarMonth({ start, end, today, selected, events, openDay }: 
   </div>;
 }
 
-export function Agenda({ date, heading, events }: { date: Date; heading: boolean; events: CalendarEvent[] }) {
+export function Agenda({ date, events }: { date: string; events: DisplayEvent[] }) {
+  const { formatTime, formatDate, timeZone } = useDateTime();
   return <div className="calendar-agenda">
-    {heading && <h3>{fullDay.format(date)}</h3>}
+    <h3>{formatDate(date, "full")}</h3>
     {events.length ? <ul className="hub-list">
       {events.map((event) => <li className="hub-row calendar-agenda-row" key={eventKey(event)}>
-        <span className="calendar-agenda-time">{event.kind === "meeting" ? timeSlot(event) : "Toute la journée"}</span>
+        <span className="calendar-agenda-time">{event.kind === "meeting" ? timeSlot(event, formatTime) : "Toute la journée"}</span>
         <Link className="hub-row-name" to={eventPath(event)}><strong>{event.title}</strong>
-          <small>{event.kind === "meeting" ? `${meetingFormats[event.format]} · ${event.timeZone}` :
+          <small>{event.kind === "meeting" ? `${meetingFormats[event.format]} · ${timeZone}` :
             `${event.project} · ${event.kind === "task" ? "Tâche" : "Jalon"}`}</small>
         </Link>
       </li>)}
@@ -55,18 +59,10 @@ export function Agenda({ date, heading, events }: { date: Date; heading: boolean
   </div>;
 }
 
-function minutes(time: string) {
-  const [hours, minutes] = time.split(":").map(Number);
-  return hours * 60 + minutes;
-}
-
-function timedItems(events: CalendarEvent[]) {
-  return events.flatMap((event) => {
-    if (event.kind !== "meeting") return [];
-    const start = minutes(event.startTime);
-    const end = minutes(event.endTime);
-    return [{ event, start, end: end > start ? end : 24 * 60 }];
-  });
+function timedItems(events: DisplayEvent[]) {
+  return events.flatMap((event) => event.kind === "meeting"
+    ? [{ event, start: event.startMinute, end: event.endMinute }]
+    : []);
 }
 
 function layoutMeetings(items: ReturnType<typeof timedItems>) {
@@ -89,51 +85,65 @@ function layoutMeetings(items: ReturnType<typeof timedItems>) {
   return placements;
 }
 
-export function CalendarWeek({ start, today, events, openDay }: PeriodProps) {
-  const days = Array.from({ length: 7 }, (_, index) => {
+export function CalendarTimeline({ start, today, events, openDay, dayCount, nowMinute }: PeriodProps & {
+  dayCount: 1 | 7; nowMinute: number;
+}) {
+  const { formatTime, formatDate, dateFormat, timeZone } = useDateTime();
+  const days = Array.from({ length: dayCount }, (_, index) => {
     const date = shiftDays(start, index);
     const key = dateKey(date);
     const items = events.get(key) ?? [];
     return { date, key, deadlines: items.filter((item) => item.kind !== "meeting"), meetings: timedItems(items) };
   });
   const bounds = days.flatMap((day) => day.meetings);
-  const firstHour = bounds.reduce((hour, item) => Math.min(hour, Math.floor(item.start / 60)), 8);
-  const lastHour = bounds.reduce((hour, item) => Math.max(hour, Math.ceil(item.end / 60)), 18);
+  const showsToday = days.some((day) => day.key === today);
+  const hourNow = Math.floor(nowMinute / 60);
+  const firstHour = bounds.reduce((hour, item) => Math.min(hour, Math.floor(item.start / 60)),
+    showsToday ? Math.min(8, hourNow) : 8);
+  const lastHour = bounds.reduce((hour, item) => Math.max(hour, Math.ceil(item.end / 60)),
+    showsToday ? Math.max(18, hourNow + 1) : 18);
   const span = lastHour - firstHour;
   const top = (minute: number) => `${((minute / 60 - firstHour) / span) * 100}%`;
 
-  return <div className="calendar-week-scroll" role="region" aria-label="Grille horaire de la semaine" tabIndex={0}>
-    <div className="calendar-week">
+  return <div className="calendar-week-scroll" role="region"
+    aria-label={dayCount === 7 ? "Grille horaire de la semaine" : "Grille horaire du jour"} tabIndex={0}>
+    <div className={dayCount === 1 ? "calendar-week calendar-single-day" : "calendar-week"}>
       <div className="calendar-week-header">
-        <span />
-        {days.map(({ date, key }, index) => <button className="calendar-week-day" type="button" key={key}
+        {dayCount === 7 && <span />}
+        {dayCount === 7 && days.map(({ date, key }, index) => <button className="calendar-week-day" type="button" key={key}
           aria-current={key === today ? "date" : undefined} onClick={() => openDay(key)}>
-          <strong>{weekdays[index].slice(0, 3)}.</strong> {shortDay.format(date)}
+          <strong>{weekdays[index].slice(0, 3)}.</strong> {dateFormat === "local" ? shortDay.format(date) : formatDate(key)}
         </button>)}
         {days.some((day) => day.deadlines.length) && <>
           <small className="calendar-week-all-day">Toute la journée</small>
           {days.map((day) => <div className="calendar-week-deadlines" key={day.key}>
-            {day.deadlines.map((event) => <Link key={eventKey(event)} title={event.title} to={eventPath(event)}>{event.title}</Link>)}
+            {day.deadlines.map((event) => <Link key={eventKey(event)} title={event.title} to={eventPath(event)}>
+              {event.title}{dayCount === 1 && <small className="quiet-text"> · {event.project} · {event.kind === "task" ? "Tâche" : "Jalon"}</small>}
+            </Link>)}
           </div>)}
         </>}
       </div>
       <div className="calendar-week-grid" style={{ height: span * 54 }}>
         <div className="calendar-week-hours" aria-hidden="true">
           {Array.from({ length: span }, (_, index) => <span key={index} style={{ top: top((firstHour + index) * 60) }}>
-            {String(firstHour + index).padStart(2, "0")}:00
+            {formatTime((firstHour + index) * 60)}
           </span>)}
         </div>
         {days.map((day) => <div className="calendar-week-column" key={day.key} data-today={day.key === today}>
           {layoutMeetings(day.meetings).map(({ event, start, end, lane, lanes }) => {
-            const description = `${timeSlot(event)} · ${event.title} · ${meetingFormats[event.format]} · ${event.timeZone}`;
+            const description = `${timeSlot(event, formatTime)} · ${event.title} · ${meetingFormats[event.format]} · ${timeZone}`;
             return <Link key={eventKey(event)} className="calendar-week-meeting" to={eventPath(event)}
-              aria-label={`${fullDay.format(day.date)} · ${description}`} title={description}
+              aria-label={`${formatDate(day.key, "full")} · ${description}`} title={description}
               style={{ top: top(start), height: `${(end - start) / (span * 60) * 100}%`,
                 left: `${lane / lanes * 100}%`, width: `${100 / lanes}%` }}>
-              <small>{timeSlot(event)}</small><strong>{event.title}</strong>
+              <small>{timeSlot(event, formatTime)}</small><strong>{event.title}</strong>
               <small>{meetingFormats[event.format]}</small>
             </Link>;
           })}
+          {day.key === today && <div className="calendar-now" style={{ top: top(nowMinute) }}
+            role="img" aria-label={`Heure actuelle · ${formatTime(nowMinute)} · ${timeZone}`}>
+            <span aria-hidden="true">{formatTime(nowMinute)}</span>
+          </div>}
         </div>)}
       </div>
     </div>

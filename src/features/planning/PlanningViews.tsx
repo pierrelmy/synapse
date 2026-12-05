@@ -1,3 +1,4 @@
+import { useDateTime } from "../appearance/dateTime";
 import { CalendarDays, ChartGantt, Flag, GripVertical, Kanban, List, ListChecks, Plus } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -21,11 +22,6 @@ export function planningViewSearch(view: string | null) {
   return view === "kanban" || view === "gantt" ? `?vue=${view}` : "";
 }
 
-export function displayDate(date: string) {
-  return new Intl.DateTimeFormat("fr-CA", { dateStyle: "medium", timeZone: "UTC" })
-    .format(new Date(date + "T12:00:00Z"));
-}
-
 export function MilestoneProgress({ milestone }: { milestone: Milestone }) {
   if (!milestone.taskCount) return <span className="quiet-text">Aucune tâche rattachée</span>;
   return (
@@ -37,11 +33,12 @@ export function MilestoneProgress({ milestone }: { milestone: Milestone }) {
 }
 
 export function TaskDate({ task }: { task: Task }) {
+  const { formatDate } = useDateTime();
   if (!task.effectiveDueDate) return null;
   return (
     <span className="task-date">
       <CalendarDays size={14} aria-hidden="true" />
-      <time dateTime={task.effectiveDueDate}>{displayDate(task.effectiveDueDate)}</time>
+      <time dateTime={task.effectiveDueDate}>{formatDate(task.effectiveDueDate)}</time>
       {task.dueSource === "milestone" && <span className="planning-chip">Héritée du jalon</span>}
     </span>
   );
@@ -103,6 +100,7 @@ function taskEntries(tasks: Task[], milestones: Milestone[], grouped: boolean): 
 }
 
 export function PlanningView({ section }: { section: Section }) {
+  const { formatDate } = useDateTime();
   const project = usePlanningProject();
   const query = usePlanning(project.id);
   const mutation = usePlanningMutation<void>(project.id);
@@ -126,7 +124,7 @@ export function PlanningView({ section }: { section: Section }) {
       : query.data.milestones.map((milestone): Entry => ({
         ...milestone,
         metadata: <>
-          <span><CalendarDays size={14} aria-hidden="true" /><time dateTime={milestone.dueDate}>{displayDate(milestone.dueDate)}</time></span>
+          <span><CalendarDays size={14} aria-hidden="true" /><time dateTime={milestone.dueDate}>{formatDate(milestone.dueDate)}</time></span>
           <MilestoneProgress milestone={milestone} />
         </>,
       })))

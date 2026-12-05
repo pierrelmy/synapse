@@ -4,6 +4,7 @@ import { Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom"
 import { CommandPalette } from "./app/CommandPalette";
 import { navigation, settingsLink, updatesLink } from "./app/navigation";
 import { Appearance, useAppearance } from "./features/appearance/Appearance";
+import { DateTimeContext } from "./features/appearance/dateTime";
 import { NewProject, ProjectOverview, ProjectPage } from "./features/projects/ProjectPages";
 import { DocumentPage, DocumentsList, NewNote } from "./features/documents/Documents";
 import { PlanningEditor } from "./features/planning/PlanningEditors";
@@ -81,44 +82,46 @@ export default function App() {
             <NavLink className="navigation-link" to="/reglages/corbeille">Corbeille</NavLink>
           </nav>}
           <Suspense fallback={<p className="quiet-text" role="status">Chargement…</p>}>
-            <Routes>
-              <Route path="/aujourdhui" element={<Calendar />} />
-              <Route path="/aujourdhui/a-faire" element={<Today />} />
-              <Route path="/aujourdhui/boite" element={<Inbox />} />
-              <Route path="/aujourdhui/calendrier" element={<Navigate to={{ pathname: "/aujourdhui", search }} replace />} />
-              <Route path="/reglages/corbeille" element={<Trash />} />
-              <Route path="/sessions" element={<Sessions />} />
-              <Route path="/projets" element={<Projects />} />
-              <Route path="/projets/nouveau" element={<NewProject />} />
-              <Route path="/projets/:id/modifier" element={<ProjectPage edit />} />
-              <Route path="/projets/:id" element={<ProjectPage />}>
-                <Route index element={<ProjectOverview />} />
-                <Route path="documents">
-                  <Route index element={<DocumentsList />} />
-                  <Route path="nouveau" element={<NewNote />} />
-                  <Route path=":documentId" element={<DocumentPage />} />
-                  <Route path=":documentId/modifier" element={<DocumentPage edit />} />
+            <DateTimeContext.Provider value={appearance.dateTime}>
+              <Routes>
+                <Route path="/aujourdhui" element={<Calendar />} />
+                <Route path="/aujourdhui/a-faire" element={<Today />} />
+                <Route path="/aujourdhui/boite" element={<Inbox />} />
+                <Route path="/aujourdhui/calendrier" element={<Navigate to={{ pathname: "/aujourdhui", search }} replace />} />
+                <Route path="/reglages/corbeille" element={<Trash />} />
+                <Route path="/sessions" element={<Sessions />} />
+                <Route path="/projets" element={<Projects />} />
+                <Route path="/projets/nouveau" element={<NewProject />} />
+                <Route path="/projets/:id/modifier" element={<ProjectPage edit />} />
+                <Route path="/projets/:id" element={<ProjectPage />}>
+                  <Route index element={<ProjectOverview />} />
+                  <Route path="documents">
+                    <Route index element={<DocumentsList />} />
+                    <Route path="nouveau" element={<NewNote />} />
+                    <Route path=":documentId" element={<DocumentPage />} />
+                    <Route path=":documentId/modifier" element={<DocumentPage edit />} />
+                  </Route>
+                  <Route path="taches">
+                    <Route index element={<PlanningView key="taches" section="taches" />} />
+                    <Route path="nouveau" element={<PlanningEditor section="taches" />} />
+                    <Route path=":itemId" element={<PlanningEditor section="taches" />} />
+                  </Route>
+                  <Route path="jalons">
+                    <Route index element={<PlanningView key="jalons" section="jalons" />} />
+                    <Route path="nouveau" element={<PlanningEditor section="jalons" />} />
+                    <Route path=":itemId" element={<PlanningEditor section="jalons" />} />
+                  </Route>
                 </Route>
-                <Route path="taches">
-                  <Route index element={<PlanningView key="taches" section="taches" />} />
-                  <Route path="nouveau" element={<PlanningEditor section="taches" />} />
-                  <Route path=":itemId" element={<PlanningEditor section="taches" />} />
-                </Route>
-                <Route path="jalons">
-                  <Route index element={<PlanningView key="jalons" section="jalons" />} />
-                  <Route path="nouveau" element={<PlanningEditor section="jalons" />} />
-                  <Route path=":itemId" element={<PlanningEditor section="jalons" />} />
-                </Route>
-              </Route>
-              <Route path="/notes" element={<Grades />} />
-              <Route path="/notes/:courseId" element={<CoursePage />} />
-              {updates.version && <Route path={updatesLink.path} element={<Updates updates={updates} />} />}
-              <Route path="/reglages" element={<Appearance {...appearance} />} />
-              <Route path="/reglages/sauvegardes" element={<Backups />} />
-              <Route path="/reglages/icloud" element={<ICloudStatus {...cloudSync} />} />
-              <Route path="/icloud" element={<Navigate to="/reglages/icloud" replace />} />
-              <Route path="*" element={<Navigate to="/aujourdhui" replace />} />
-            </Routes>
+                <Route path="/notes" element={<Grades />} />
+                <Route path="/notes/:courseId" element={<CoursePage />} />
+                {updates.version && <Route path={updatesLink.path} element={<Updates updates={updates} />} />}
+                <Route path="/reglages" element={<Appearance {...appearance} />} />
+                <Route path="/reglages/sauvegardes" element={<Backups />} />
+                <Route path="/reglages/icloud" element={<ICloudStatus {...cloudSync} />} />
+                <Route path="/icloud" element={<Navigate to="/reglages/icloud" replace />} />
+                <Route path="*" element={<Navigate to="/aujourdhui" replace />} />
+              </Routes>
+            </DateTimeContext.Provider>
           </Suspense>
         </main>
       </div>

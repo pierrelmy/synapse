@@ -5,23 +5,17 @@ import { Link } from "react-router-dom";
 import { errorMessage } from "../../api/registry";
 import { deadlinePath, workspace, type Deadline } from "../../api/workspace";
 import { PageHeading } from "../../ui/PageHeading";
+import { systemTimeZone, useDateTime } from "../appearance/dateTime";
+import { dateFromKey, dateKey, shiftDays, weekdayIndex } from "../organizer/calendarDates";
 import "./workspace.css";
 
 const key = ["deadlines"];
-const dateFormat = new Intl.DateTimeFormat("fr-CA", { weekday: "short", day: "numeric", month: "short" });
-const titleDate = new Intl.DateTimeFormat("fr-CA", { dateStyle: "full" });
-
-function localDate(value: Date) {
-  return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
-}
-
 export function Today() {
   const query = useQuery({ queryKey: key, queryFn: workspace.deadlines, networkMode: "always", retry: false });
-  const now = new Date();
-  const today = localDate(now);
-  const sunday = new Date(now);
-  sunday.setDate(now.getDate() + (7 - now.getDay()) % 7);
-  const end = localDate(sunday);
+  const { dateInZone, formatDate } = useDateTime();
+  const today = dateInZone(new Date());
+  const date = dateFromKey(today);
+  const end = dateKey(shiftDays(date, 6 - weekdayIndex(date)));
   const deadlines = query.data ?? [];
   const groups = [
     { id: "late", title: "En retard", items: deadlines.filter((item) => item.due < today) },
@@ -31,7 +25,7 @@ export function Today() {
   ];
 
   return <>
-    <PageHeading title="Aujourd’hui" description={titleDate.format(now)}>
+    <PageHeading title="Aujourd’hui" description={formatDate(today, "full")}>
       <div className="hub-actions">
         <Link className="button" to="/aujourdhui"><CalendarDays size={15} aria-hidden="true" /> Calendrier</Link>
         <Link className="button button-primary" to="/aujourdhui/boite"><Inbox size={15} aria-hidden="true" /> Saisie rapide</Link>
@@ -54,6 +48,7 @@ export function Today() {
 }
 
 function DeadlineRow({ item, late }: { item: Deadline; late: boolean }) {
+  const { formatDate, formatTime, timeZone } = useDateTime();
   const cache = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [choice, setChoice] = useState(item.reminder?.toString() ?? "");
@@ -68,7 +63,7 @@ function DeadlineRow({ item, late }: { item: Deadline; late: boolean }) {
       <span className="hub-row-name"><strong>{item.title}</strong><small>{item.project}{item.inherited ? " · Date du jalon" : ""}{item.blockedBy > 0 ? ` · Bloqué par ${item.blockedBy} ${item.blockedBy === 1 ? "tâche" : "tâches"}` : ""}</small></span>
     </Link>
     <time className={late ? "deadline-late" : "quiet-text"} dateTime={item.due}>
-      {dateFormat.format(new Date(`${item.due}T12:00:00`))}
+      {formatDate(item.due, "short")}
     </time>
     <button className="button hub-icon-button" type="button" aria-expanded={editing}
       aria-label={`Rappel pour ${item.title}`} title="Rappel"
@@ -85,7 +80,7 @@ function DeadlineRow({ item, late }: { item: Deadline; late: boolean }) {
         setFeedback(choice === "" ? "Rappel retiré." : "Rappel enregistré.");
       } catch (error) { setError(errorMessage(error)); } finally { setBusy(false); }
     }}>
-      <label>Rappel à 9 h
+      <label>Rappel à {formatTime(9 * 60)}{timeZone !== systemTimeZone() ? " (heure de l’appareil)" : ""}
         <select value={choice} disabled={busy} onChange={(event) => setChoice(event.target.value)}>
           <option value="">Aucun</option><option value="0">Le jour même</option>
           {[1, 2, 3, 7, 14, 30].map((days) => <option key={days} value={days}>{days} {days === 1 ? "jour" : "jours"} avant</option>)}

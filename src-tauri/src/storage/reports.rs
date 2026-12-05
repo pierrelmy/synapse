@@ -297,6 +297,7 @@ mod tests {
         assert_eq!(events[0]["due"], "2027-03-15");
         assert_eq!(events[1]["due"], "2027-03-21");
         assert_eq!(events[1]["startTime"], "09:00");
+        assert_eq!(events[1]["start"], "2027-03-21T13:00:00Z");
         assert_eq!(events[1]["courseId"], course.to_string());
         assert_eq!(events[1]["kind"], "meeting");
 

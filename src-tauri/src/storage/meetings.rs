@@ -79,9 +79,7 @@ pub struct Occurrence {
     end_time: String,
     time_zone: String,
     pub format: Format,
-    #[serde(skip)]
     pub start: jiff::Timestamp,
-    #[serde(skip)]
     pub end: jiff::Timestamp,
 }
 

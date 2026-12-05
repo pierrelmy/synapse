@@ -401,3 +401,7 @@ button:disabled { cursor: default; opacity: .66; }
 }
 
 .animated-number { font-variant-numeric: tabular-nums; }
+
+.date-time-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; }
+.date-time-options select { width: 100%; }
+.date-time-help { margin: 10px 0 0; font-size: 13px; }

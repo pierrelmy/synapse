@@ -1,14 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Download, Inbox, ListChecks } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { meetings } from "../../api/meetings";
-import { organizer, type CalendarEvent } from "../../api/organizer";
+import { organizer } from "../../api/organizer";
 import { errorMessage } from "../../api/registry";
 import { memberPath, workspace } from "../../api/workspace";
 import { PageHeading } from "../../ui/PageHeading";
-import { Agenda, CalendarMonth, CalendarWeek } from "./CalendarViews";
-import { dateFromKey, dateKey, fullDay, monthStart, shiftDays, shortDay, todayKey, weekdayIndex } from "./calendarDates";
+import { clockInZone, useDateTime } from "../appearance/dateTime";
+import { Agenda, CalendarMonth, CalendarTimeline } from "./CalendarViews";
+import { groupCalendarEvents } from "./calendarEvents";
+import { dateFromKey, dateKey, monthStart, shiftDays, shortDay, weekdayIndex } from "./calendarDates";
 import "./organizer.css";
 
 const monthLabel = new Intl.DateTimeFormat("fr-CA", { month: "long", year: "numeric", timeZone: "UTC" });
@@ -30,8 +32,23 @@ function period(view: View, date: Date) {
 
 export function Calendar() {
   const [params, setParams] = useSearchParams();
-  const today = todayKey();
-  const [selected, setSelected] = useState(todayKey);
+  const [now, setNow] = useState(() => new Date());
+  const [chosenDate, setSelected] = useState<string | null>(null);
+  const { timeZone, formatDate, dateFormat } = useDateTime();
+  const nowInZone = useMemo(() => clockInZone(timeZone), [timeZone])(now);
+  const today = nowInZone.date;
+  const selected = chosenDate ?? today;
+  useEffect(() => {
+    const refresh = () => setNow(new Date());
+    const timer = window.setInterval(refresh, 15_000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, []);
   const [view, setView] = useState<View>("month");
   const [exporting, setExporting] = useState(false);
   const [message, setMessage] = useState("");
@@ -54,29 +71,26 @@ export function Calendar() {
   const project = projects.find(({ id }) => id === params.get("project"))?.id ?? "";
   const date = dateFromKey(selected);
   const { start, end } = period(view, date);
-  const range = { start: dateKey(start), end: dateKey(end) };
+  const firstDate = dateKey(start);
+  const lastDate = dateKey(end);
+  // Meetings are queried by their original civil date, then placed in the display zone.
+  const queryRange = { start: dateKey(shiftDays(start, -2)), end: dateKey(shiftDays(end, 2)) };
   const showAll = selection.data?.showAll ?? true;
   const hidden = selection.data?.hidden ?? [];
   const events = useQuery({
-    queryKey: ["calendar", project, session, range, showAll ? [] : hidden], networkMode: "always", retry: false,
-    queryFn: () => organizer.calendar(project || null, session || null, range),
+    queryKey: ["calendar", project, session, queryRange, showAll ? [] : hidden], networkMode: "always", retry: false,
+    queryFn: () => organizer.calendar(project || null, session || null, queryRange),
     enabled: filters.isSuccess && selection.isSuccess,
   });
-  const byDay = new Map<string, CalendarEvent[]>();
-  for (const event of events.data ?? []) {
-    const items = byDay.get(event.due);
-    if (items) items.push(event);
-    else byDay.set(event.due, [event]);
-  }
-  for (const items of byDay.values()) {
-    items.sort((a, b) => (a.kind === "meeting" ? a.startTime : "").localeCompare(b.kind === "meeting" ? b.startTime : "") ||
-      a.title.localeCompare(b.title, "fr-CA"));
-  }
+  const byDay = useMemo(() => groupCalendarEvents(events.data ?? [], timeZone, { start: firstDate, end: lastDate }),
+    [events.data, timeZone, firstDate, lastDate]);
 
   const readError = filters.error ?? selection.error ?? events.error;
   const visibleCount = courses.filter(({ id }) => showAll || !hidden.includes(id)).length;
   const title = view === "month" ? monthLabel.format(start) :
-    view === "week" ? `${(start.getUTCFullYear() === end.getUTCFullYear() ? shortDay : datedDay).format(start)} – ${datedDay.format(end)}` : fullDay.format(date);
+    view === "day" ? formatDate(selected, "full") :
+    dateFormat === "local" ? `${(start.getUTCFullYear() === end.getUTCFullYear() ? shortDay : datedDay).format(start)} – ${datedDay.format(end)}` :
+    `${formatDate(firstDate)} – ${formatDate(lastDate)}`;
 
   function move(step: number) {
     if (view === "month") {
@@ -171,17 +185,21 @@ export function Calendar() {
         }}>Réessayer</button></div>}
       {message && <p role="status">{message}</p>}
       <div className="hub-heading">
-        <h2 id="calendar-period">{title}</h2>
+        <div>
+          <h2 id="calendar-period">{title}</h2>
+          <small className="quiet-text">{timeZone}</small>
+        </div>
         <div className="hub-actions">
           <button className="button" type="button" aria-label="Période précédente" onClick={() => move(-1)}><ChevronLeft size={17} /></button>
-          <button className="button" type="button" onClick={() => setSelected(today)}>Aujourd’hui</button>
+          <button className="button" type="button" onClick={() => setSelected(null)}>Aujourd’hui</button>
           <button className="button" type="button" aria-label="Période suivante" onClick={() => move(1)}><ChevronRight size={17} /></button>
         </div>
       </div>
       {!readError && events.isPending && <p role="status" className="quiet-text">Chargement du calendrier…</p>}
       {view === "month" && <CalendarMonth start={start} end={end} today={today} selected={selected} events={byDay} openDay={openDay} />}
-      {view === "week" && <CalendarWeek start={start} today={today} events={byDay} openDay={openDay} />}
-      {view !== "week" && events.isSuccess && <Agenda date={date} heading={view === "month"} events={byDay.get(selected) ?? []} />}
+      {view !== "month" && <CalendarTimeline start={start} today={today} events={byDay}
+        dayCount={view === "week" ? 7 : 1} nowMinute={nowInZone.minute} openDay={openDay} />}
+      {view === "month" && events.isSuccess && <Agenda date={selected} events={byDay.get(selected) ?? []} />}
     </section>
   </>;
 }

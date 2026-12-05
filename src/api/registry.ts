@@ -19,9 +19,25 @@ export function isAccent(value: unknown): value is Accent {
   return accents.some((accent) => accent === value);
 }
 
+export const dateFormats = {
+  local: "Français (Canada)",
+  ymd: "YYYY-MM-DD",
+  dmy: "DD-MM-YYYY",
+  mdy: "MM-DD-YYYY",
+} as const;
+
+export type DateTimePreferences = {
+  dateFormat: keyof typeof dateFormats;
+  hourFormat: "12h" | "24h";
+  timeZone: string | null;
+};
+
+export const defaultDateTime: DateTimePreferences = { dateFormat: "local", hourFormat: "24h", timeZone: null };
+
 export type Preferences = {
   theme: typeof themes[number];
   accent: Accent;
+  dateTime?: DateTimePreferences;
 };
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -39,10 +55,17 @@ function isProject(value: unknown): value is Project {
     typeof value.updatedAt === "string";
 }
 
+function isDateTime(value: unknown): value is DateTimePreferences {
+  return isRecord(value) && typeof value.dateFormat === "string" &&
+    Object.prototype.hasOwnProperty.call(dateFormats, value.dateFormat) &&
+    (value.hourFormat === "12h" || value.hourFormat === "24h") &&
+    (value.timeZone === null || typeof value.timeZone === "string");
+}
+
 export function isPreferences(value: unknown): value is Preferences {
   return isRecord(value) &&
     themes.some((theme) => theme === value.theme) &&
-    isAccent(value.accent);
+    isAccent(value.accent) && (value.dateTime === undefined || isDateTime(value.dateTime));
 }
 
 export class RegistryError extends Error {

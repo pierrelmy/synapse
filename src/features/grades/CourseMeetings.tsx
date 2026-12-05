@@ -3,19 +3,19 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { meetingFormats, meetings, type Meeting, type MeetingFormat, type MeetingInput } from "../../api/meetings";
 import { errorMessage } from "../../api/registry";
-import { dateFromKey, shortDay, todayKey, weekdayIndex, weekdays } from "../organizer/calendarDates";
+import { minutesFromTime, useDateTime } from "../appearance/dateTime";
+import { dateFromKey, shortDay, weekdayIndex, weekdays } from "../organizer/calendarDates";
 
-const meetingDate = new Intl.DateTimeFormat("fr-CA", { dateStyle: "medium", timeZone: "UTC" });
-
-function recurrenceLabel(meeting: Meeting) {
+function recurrenceLabel(meeting: Meeting, startLabel: string, formatDate: (date: string) => string) {
   const { intervalWeeks, startDate, endDate } = meeting;
-  if (!intervalWeeks) return meetingDate.format(dateFromKey(startDate));
+  if (!intervalWeeks) return formatDate(startDate);
   const repeat = intervalWeeks === 1 ? "Chaque semaine" : `Toutes les ${intervalWeeks} semaines`;
   const days = meeting.weekdays.map((day) => weekdays[day - 1].toLowerCase()).join(", ");
-  return `${repeat} · ${days} · du ${shortDay.format(dateFromKey(startDate))} au ${meetingDate.format(dateFromKey(endDate))}`;
+  return `${repeat} · ${days} · du ${startLabel} au ${formatDate(endDate)}`;
 }
 
 export function CourseMeetings({ course }: { course: string }) {
+  const { formatDate, formatTime, dateFormat } = useDateTime();
   const cache = useQueryClient();
   const key = ["course-meetings", course];
   const query = useQuery({ queryKey: key, queryFn: () => meetings.list(course), networkMode: "always", retry: false });
@@ -66,8 +66,8 @@ export function CourseMeetings({ course }: { course: string }) {
     {Boolean(query.data?.length) && <ul className="hub-list meeting-list">
       {query.data?.map((meeting) => <li key={meeting.id} className="hub-row meeting-row">
         <div className="hub-row-name">
-          <strong>{meeting.startTime}–{meeting.endTime} · {meetingFormats[meeting.format]}</strong>
-          <small>{recurrenceLabel(meeting)} · {meeting.timeZone}</small>
+          <strong>{formatTime(minutesFromTime(meeting.startTime))}–{formatTime(minutesFromTime(meeting.endTime))} · {meetingFormats[meeting.format]}</strong>
+          <small>{recurrenceLabel(meeting, dateFormat === "local" ? shortDay.format(dateFromKey(meeting.startDate)) : formatDate(meeting.startDate), formatDate)} · {meeting.timeZone}</small>
         </div>
         {removing === meeting.id ? <div className="grades-actions">
           <span>Supprimer {meeting.intervalWeeks ? "cette série" : "cette séance"} ?</span>
@@ -78,7 +78,7 @@ export function CourseMeetings({ course }: { course: string }) {
             <Pencil size={15} aria-hidden="true" /> Modifier
           </button>
           <button className="button grade-icon-button grade-delete" type="button" disabled={Boolean(editor || removing)}
-            aria-label={`Supprimer la séance du ${meetingDate.format(dateFromKey(meeting.startDate))} à ${meeting.startTime}`}
+            aria-label={`Supprimer la séance du ${formatDate(meeting.startDate)} à ${formatTime(minutesFromTime(meeting.startTime))}`}
             onClick={() => setRemoving(meeting.id)}><Trash2 size={16} aria-hidden="true" /></button>
         </div>}
       </li>)}
@@ -89,11 +89,12 @@ export function CourseMeetings({ course }: { course: string }) {
 function MeetingForm({ meeting, onSave, onCancel }: {
   meeting: Meeting | null; onSave: (input: MeetingInput) => Promise<void>; onCancel: () => void;
 }) {
+  const { timeZone, dateInZone } = useDateTime();
   const [input, setInput] = useState<MeetingInput>(() => {
-    const date = todayKey();
+    const date = dateInZone(new Date());
     return meeting ?? {
       startDate: date, endDate: date, startTime: "09:00", endTime: "10:00",
-      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+      timeZone,
       format: "in_person", intervalWeeks: 0, weekdays: [],
     };
   });
@@ -135,7 +136,7 @@ function MeetingForm({ meeting, onSave, onCancel }: {
           <select value={recurring ? "weekly" : "once"} onChange={(event) => {
             const repeats = event.target.value === "weekly";
             setRecurring(repeats);
-            if (repeats && !input.weekdays.length) update({ weekdays: [weekdayIndex(dateFromKey(input.startDate || todayKey())) + 1] });
+            if (repeats && !input.weekdays.length) update({ weekdays: [weekdayIndex(dateFromKey(input.startDate || dateInZone(new Date()))) + 1] });
           }}>
             <option value="once">Une seule fois</option>
             <option value="weekly">Hebdomadaire</option>

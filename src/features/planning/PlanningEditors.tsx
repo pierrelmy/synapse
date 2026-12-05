@@ -1,3 +1,4 @@
+import { useDateTime } from "../appearance/dateTime";
 import { Plus, Unlink } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -7,7 +8,7 @@ import { TrashButton } from "../organizer/Actions";
 import { TaskDependencies } from "../organizer/Dependencies";
 import { PageHeading } from "../../ui/PageHeading";
 import { BackLink } from "../projects/ProjectNavigation";
-import { displayDate, MilestoneProgress, planningPath, planningViewSearch, PlanningReadError, StatusOptions, TaskDate, type Section } from "./PlanningViews";
+import { MilestoneProgress, planningPath, planningViewSearch, PlanningReadError, StatusOptions, TaskDate, type Section } from "./PlanningViews";
 import { usePlanning, usePlanningMutation, usePlanningProject } from "./usePlanning";
 
 const getText = (data: FormData, name: string) => String(data.get(name) ?? "");
@@ -152,6 +153,7 @@ function TaskEditor({ data, task, parent, milestone, back, viewSearch }: {
   back: string;
   viewSearch: string;
 }) {
+  const { formatDate } = useDateTime();
   const project = usePlanningProject();
   const navigate = useNavigate();
   const mutation = usePlanningMutation<string>(project.id);
@@ -212,7 +214,7 @@ function TaskEditor({ data, task, parent, milestone, back, viewSearch }: {
           <input id="dueDate" type="date" name="dueDate" min="0001-01-01" max="9999-12-31"
             value={manualDate} onChange={event => setManualDate(event.target.value)} aria-describedby="task-due-hint" />
           <p className="quiet-text" id="task-due-hint">
-            {inheritedDate && !manualDate ? `Échéance héritée du jalon · ${displayDate(inheritedDate)}`
+            {inheritedDate && !manualDate ? `Échéance héritée du jalon · ${formatDate(inheritedDate)}`
               : "Laisse ce champ vide pour suivre automatiquement la date du jalon."}
           </p>
         </div>

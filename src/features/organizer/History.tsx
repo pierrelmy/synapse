@@ -1,3 +1,4 @@
+import { useDateTime } from "../appearance/dateTime";
 import { useQuery } from "@tanstack/react-query";
 import { History as HistoryIcon } from "lucide-react";
 import { useState } from "react";
@@ -5,9 +6,8 @@ import { organizer, type HistoryKind } from "../../api/organizer";
 import { errorMessage } from "../../api/registry";
 import { useRegistryRefresh } from "./Actions";
 
-const formatDate = new Intl.DateTimeFormat("fr-CA", { dateStyle: "medium", timeStyle: "short" });
-
 export function ItemHistory({ kind, id }: { kind: HistoryKind; id: string }) {
+  const { formatInstant } = useDateTime();
   const [visible, setVisible] = useState(false);
   const [confirmation, setConfirmation] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -25,7 +25,7 @@ export function ItemHistory({ kind, id }: { kind: HistoryKind; id: string }) {
       {query.data?.length === 0 && <p className="quiet-text">Aucune modification enregistrée.</p>}
       {query.data?.length ? <ul className="hub-list">{query.data.map((version) => (
         <li className="history-row" key={version.id}>
-          <strong>{formatDate.format(new Date(version.recordedAt))}</strong>
+          <strong>{formatInstant(new Date(version.recordedAt))}</strong>
           <HistoryPreview kind={kind} value={version.snapshot} />
           {confirmation === version.id ? (
             <div className="hub-actions">

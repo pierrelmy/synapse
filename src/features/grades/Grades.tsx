@@ -7,6 +7,7 @@ import {
 } from "../../api/grades";
 import { errorMessage } from "../../api/registry";
 import { PageHeading } from "../../ui/PageHeading";
+import { useDateTime } from "../appearance/dateTime";
 import { BackLink } from "../projects/ProjectNavigation";
 import { CourseProgress, GradePercent, WeightedPoints } from "./CourseProgress";
 import { CourseMeetings } from "./CourseMeetings";
@@ -17,7 +18,6 @@ import "./grades.css";
 
 const coursesKey = ["courses"];
 const detailKey = (id: string) => ["course", id];
-const gradeDateFormat = new Intl.DateTimeFormat("fr-CA", { dateStyle: "medium", timeZone: "UTC" });
 const gradeNameOrder = new Intl.Collator("fr-CA", { sensitivity: "base", numeric: true });
 
 type GradeSortField = "name" | "score" | "date" | "weight";
@@ -133,6 +133,7 @@ function CourseLoader({ id }: { id: string }) {
 }
 
 function CourseContent({ detail: { course, grades } }: { detail: CourseDetail }) {
+  const { formatDate } = useDateTime();
   const cache = useQueryClient();
   const navigate = useNavigate();
   const [editor, setEditor] = useState<Editor | null>(null);
@@ -211,7 +212,7 @@ function CourseContent({ detail: { course, grades } }: { detail: CourseDetail })
                 <div className="grade-row-name">
                   <strong>{grade.name}</strong>
                   {grade.date && <time className="grade-row-date quiet-text" dateTime={grade.date}>
-                    {gradeDateFormat.format(new Date(`${grade.date}T00:00:00Z`))}
+                    {formatDate(grade.date)}
                   </time>}
                   {grade.link && <LinkedItem link={grade.link} />}
                 </div>

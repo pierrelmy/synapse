@@ -1,3 +1,4 @@
+import { useDateTime } from "../appearance/dateTime";
 import { CalendarDays } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { Dependency } from "../../api/organizer";
@@ -5,8 +6,7 @@ import { statusLabels, type Milestone, type Status, type Task } from "../../api/
 
 const dayMs = 86_400_000;
 const readDay = (date: string) => Date.parse(`${date}T00:00:00Z`) / dayMs;
-const dateLabel = new Intl.DateTimeFormat("fr-CA", { dateStyle: "medium", timeZone: "UTC" });
-const formatDay = (day: number) => dateLabel.format(day * dayMs);
+const dayKey = (day: number) => new Date(day * dayMs).toISOString().slice(0, 10);
 
 type TimelineItem = {
   id: string;
@@ -59,7 +59,7 @@ function axisScale(items: TimelineItem[]): Scale {
   return { start, stop, ticks: marks.map(day => ({ day, label: tickFormat.format(day * dayMs) })) };
 }
 
-function describe(item: TimelineItem) {
+function describe(item: TimelineItem, formatDay: (day: number) => string) {
   const { start, end, inherited, kind } = item;
   if (kind === "milestone" && end !== null) return formatDay(end);
   if (start !== null && end !== null) {
@@ -79,6 +79,8 @@ export function PlanningGantt({ tasks, milestones, dependencies, base, search }:
   base: string;
   search: string;
 }) {
+  const { formatDate } = useDateTime();
+  const formatDay = (day: number) => formatDate(dayKey(day));
   const items: TimelineItem[] = tasks
     ? tasks.map(task => ({
         id: task.id,
@@ -144,7 +146,7 @@ export function PlanningGantt({ tasks, milestones, dependencies, base, search }:
             </thead>
             <tbody>
               {dated.map(item => {
-                const label = describe(item);
+                const label = describe(item, formatDay);
                 const range = item.start !== null && item.end !== null && item.start <= item.end
                   ? { start: item.start, end: item.end } : null;
                 const points: { day: number; kind: string }[] = [];

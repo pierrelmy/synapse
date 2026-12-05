@@ -202,6 +202,12 @@ pub fn update_preferences(
     connection: &Connection,
     preferences: Preferences,
 ) -> Result<Preferences, AppError> {
+    if let Some(zone) = &preferences.date_time.time_zone {
+        jiff::tz::TimeZone::get(zone).map_err(|_| AppError::Validation {
+            field: "timeZone",
+            message: "Choisis un fuseau horaire valide.",
+        })?;
+    }
     let json = serde_json::to_string(&preferences).map_err(|_| AppError::Storage)?;
     connection
         .execute(
@@ -224,6 +230,18 @@ mod tests {
         initialize(&mut connection).unwrap();
         assert!(list_projects(&connection).unwrap().is_empty());
         assert!(get_preferences(&connection).unwrap().is_none());
+        connection
+            .execute(
+                "INSERT INTO preferences (id, appearance) VALUES (1, ?1)",
+                [r#"{"theme":"dark","accent":"jade"}"#],
+            )
+            .unwrap();
+        let legacy = get_preferences(&connection).unwrap().unwrap();
+        assert!(matches!(
+            legacy.date_time.hour_format,
+            crate::domain::HourFormat::TwentyFour
+        ));
+        assert!(legacy.date_time.time_zone.is_none());
         let project = create_project(
             &connection,
             ProjectInput {
@@ -251,6 +269,11 @@ mod tests {
             Preferences {
                 theme: crate::domain::Theme::Dark,
                 accent: crate::domain::Accent::Jade,
+                date_time: crate::domain::DateTimePreferences {
+                    date_format: crate::domain::DateFormat::Dmy,
+                    hour_format: crate::domain::HourFormat::Twelve,
+                    time_zone: Some("Europe/Paris".into()),
+                },
             },
         )
         .unwrap();
@@ -272,10 +295,17 @@ mod tests {
             get_project(&reopened, Uuid::new_v4()),
             Err(AppError::NotFound)
         ));
+        let saved = get_preferences(&reopened).unwrap().unwrap();
+        assert!(matches!(saved.theme, crate::domain::Theme::Dark));
         assert!(matches!(
-            get_preferences(&reopened).unwrap().unwrap().theme,
-            crate::domain::Theme::Dark
+            saved.date_time.date_format,
+            crate::domain::DateFormat::Dmy
         ));
+        assert!(matches!(
+            saved.date_time.hour_format,
+            crate::domain::HourFormat::Twelve
+        ));
+        assert_eq!(saved.date_time.time_zone.as_deref(), Some("Europe/Paris"));
         drop(reopened);
         fs::remove_file(&path).unwrap();
     }

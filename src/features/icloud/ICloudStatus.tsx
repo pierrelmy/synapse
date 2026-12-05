@@ -1,3 +1,4 @@
+import { useDateTime } from "../appearance/dateTime";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { useState } from "react";
@@ -21,6 +22,7 @@ const isStatus = (value: unknown): value is AccountStatus =>
   typeof value === "string" && Object.prototype.hasOwnProperty.call(labels, value);
 
 export function ICloudStatus({ state, sync }: ReturnType<typeof useCloudSync>) {
+  const { formatInstant } = useDateTime();
   const cache = useQueryClient();
   const [confirmation, setConfirmation] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -57,7 +59,7 @@ export function ICloudStatus({ state, sync }: ReturnType<typeof useCloudSync>) {
           "Synchronisation désactivée. Tes données sont enregistrées sur cet appareil."}</p>
         {details.enabled && <p className="quiet-text">
           <AnimatedNumber value={details.pending} /> en attente d’envoi · <AnimatedNumber value={details.blocked} /> en attente d’une relation ou d’une pondération
-          {details.lastSync !== null && <> · Dernier échange {new Date(details.lastSync * 1000).toLocaleString("fr-CA")}</>}
+          {details.lastSync !== null && <> · Dernier échange {formatInstant(new Date(details.lastSync * 1000))}</>}
         </p>}
         {confirmation && <p>Les données de cet appareil seront envoyées dans l’espace privé du compte iCloud connecté.</p>}
         <div className="hub-actions">

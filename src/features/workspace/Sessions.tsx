@@ -1,3 +1,4 @@
+import { useDateTime } from "../appearance/dateTime";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Archive, ArchiveRestore, ArrowRightLeft, BookOpen, CalendarDays, ChevronRight, Folder, Inbox, Layers2, Pencil, Plus } from "lucide-react";
 import { useRef, useState } from "react";
@@ -15,7 +16,6 @@ const sessionKey = ["sessions"];
 const unassigned = "sans-session";
 const memberKey = ({ kind, id }: Member) => `${kind}:${id}`;
 const percentage = new Intl.NumberFormat("fr-CA", { style: "percent", maximumFractionDigits: 2 });
-const dateFormat = new Intl.DateTimeFormat("fr-CA", { dateStyle: "medium", timeZone: "UTC" });
 
 export function Sessions() {
   const cache = useQueryClient();
@@ -271,7 +271,8 @@ function SessionDeadlines({ session, projects }: { session: string; projects: Me
   const query = useQuery({ queryKey: ["deadlines"], queryFn: workspace.deadlines, networkMode: "always", retry: false });
   const projectIds = new Set(projects.map(({ id }) => id));
   const items = query.data?.filter(({ projectId }) => projectIds.has(projectId)).slice(0, 3) ?? [];
-  const now = new Date();
+  const { dateInZone, formatDate } = useDateTime();
+  const today = dateInZone(new Date());
   return <section className="session-panel" aria-labelledby="session-deadlines">
     <header><h3 id="session-deadlines"><CalendarDays size={17} aria-hidden="true" /> Échéances</h3>
       <Link className="session-calendar-link" to={`/aujourdhui?session=${session}`}>Calendrier <ChevronRight size={14} aria-hidden="true" /></Link>
@@ -283,8 +284,8 @@ function SessionDeadlines({ session, projects }: { session: string; projects: Me
       {items.map((item) => <li className="session-member" key={`${item.kind}:${item.id}`}>
         <Link className="session-deadline" to={deadlinePath(item)}>
           <span><strong>{item.title}</strong><small>{item.project}</small></span>
-          <time dateTime={item.due} data-late={new Date(`${item.due}T23:59:59`) < now}>
-            {dateFormat.format(new Date(`${item.due}T12:00:00Z`))}
+          <time dateTime={item.due} data-late={item.due < today}>
+            {formatDate(item.due)}
           </time>
         </Link>
       </li>)}

@@ -1,7 +1,8 @@
 import { Check, Monitor, Moon, Sun } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { errorMessage, isPreferences, registry, type Preferences } from "../../api/registry";
+import { dateFormats, defaultDateTime, errorMessage, isPreferences, registry, type DateTimePreferences, type Preferences } from "../../api/registry";
 import { PageHeading } from "../../ui/PageHeading";
+import { systemTimeZone } from "./dateTime";
 
 const themes = [
   { value: "system", label: "Système", icon: Monitor },
@@ -87,14 +88,28 @@ export function useAppearance() {
 
   return {
     ...preferences,
+    dateTime: preferences.dateTime ?? defaultDateTime,
     pending,
     error,
     setTheme: (theme: Preferences["theme"]) => void save({ ...preferences, theme }),
     setAccent: (accent: Preferences["accent"]) => void save({ ...preferences, accent }),
+    setDateTime: (dateTime: DateTimePreferences) => void save({ ...preferences, dateTime }),
   };
 }
 
-export function Appearance({ theme, accent, pending, error, setTheme, setAccent }: ReturnType<typeof useAppearance>) {
+function availableZones(selected: string | null, automatic: string) {
+  const intl = Intl as typeof Intl & { supportedValuesOf?: (key: "timeZone") => string[] };
+  const zones = intl.supportedValuesOf?.("timeZone") ?? [
+    "America/Los_Angeles", "America/Denver", "America/Chicago", "America/New_York", "America/Toronto",
+    "America/Halifax", "America/St_Johns", "America/Vancouver", "America/Sao_Paulo",
+    "Europe/Paris", "Europe/London", "Europe/Berlin", "Africa/Johannesburg",
+    "Asia/Dubai", "Asia/Kolkata", "Asia/Singapore", "Asia/Tokyo", "Australia/Sydney", "Pacific/Auckland",
+  ];
+  return [...new Set(["UTC", automatic, ...(selected ? [selected] : []), ...zones])].sort();
+}
+
+export function Appearance({ theme, accent, dateTime, pending, error, setTheme, setAccent, setDateTime }: ReturnType<typeof useAppearance>) {
+  const automatic = systemTimeZone();
   return (
     <>
       <PageHeading title="Apparence" description="Personnalise l’affichage de Synapse." />
@@ -126,6 +141,32 @@ export function Appearance({ theme, accent, pending, error, setTheme, setAccent 
               </label>
             ))}
           </div>
+        </fieldset>
+        <fieldset className="settings-section" disabled={pending}>
+          <legend>Date et heure</legend>
+          <div className="date-time-options">
+            <label className="project-field">Format des heures
+              <select value={dateTime.hourFormat} onChange={(event) =>
+                setDateTime({ ...dateTime, hourFormat: event.target.value === "12h" ? "12h" : "24h" })}>
+                <option value="24h">24 heures (14:30)</option>
+                <option value="12h">12 heures (2:30 PM)</option>
+              </select>
+            </label>
+            <label className="project-field">Format des dates
+              <select value={dateTime.dateFormat} onChange={(event) =>
+                setDateTime({ ...dateTime, dateFormat: event.target.value as DateTimePreferences["dateFormat"] })}>
+                {Object.entries(dateFormats).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+              </select>
+            </label>
+            <label className="project-field">Fuseau horaire
+              <select value={dateTime.timeZone ?? ""} onChange={(event) =>
+                setDateTime({ ...dateTime, timeZone: event.target.value || null })}>
+                <option value="">Automatique · {automatic}</option>
+                {availableZones(dateTime.timeZone, automatic).map((zone) => <option key={zone} value={zone}>{zone}</option>)}
+              </select>
+            </label>
+          </div>
+          <p className="quiet-text date-time-help">Le mode automatique utilise le fuseau horaire de l’appareil.</p>
         </fieldset>
       </div>
     </>

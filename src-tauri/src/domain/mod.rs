@@ -158,9 +158,39 @@ impl Accent {
 }
 
 #[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Preferences {
     pub theme: Theme,
     pub accent: Accent,
+    #[serde(default)]
+    pub date_time: DateTimePreferences,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DateTimePreferences {
+    pub date_format: DateFormat,
+    pub hour_format: HourFormat,
+    pub time_zone: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DateFormat {
+    #[default]
+    Local,
+    Ymd,
+    Dmy,
+    Mdy,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+pub enum HourFormat {
+    #[serde(rename = "12h")]
+    Twelve,
+    #[default]
+    #[serde(rename = "24h")]
+    TwentyFour,
 }
 
 #[cfg(test)]

@@ -12,7 +12,7 @@ export type Version = { id: number; recordedAt: string; snapshot: Record<string,
 type CalendarDeadline = { id: string; kind: "task" | "milestone"; projectId: string; project: string; title: string; due: string; sessionId: string | null };
 export type CalendarMeeting = {
   id: string; kind: "meeting"; courseId: string; title: string; due: string;
-  startTime: string; endTime: string; timeZone: string; format: MeetingFormat;
+  start: string; end: string; timeZone: string; format: MeetingFormat;
 };
 export type CalendarEvent = CalendarDeadline | CalendarMeeting;
 export type CourseReport = { id: string; name: string; weighted: number; assessed: number; assigned: number; threshold: number | null; letter: string | null; result: string };
@@ -48,7 +48,7 @@ export const organizer = {
     list("list_calendar", (v): v is CalendarEvent => {
       if (!isRecord(v) || !string(v.id) || !string(v.title) || !string(v.due)) return false;
       if (v.kind === "meeting") {
-        return string(v.courseId) && string(v.startTime) && string(v.endTime) && string(v.timeZone) && isMeetingFormat(v.format);
+        return string(v.courseId) && string(v.start) && string(v.end) && Date.parse(v.end) > Date.parse(v.start) && string(v.timeZone) && isMeetingFormat(v.format);
       }
       return (v.kind === "task" || v.kind === "milestone") && string(v.projectId) && string(v.project) &&
         nullableString(v.sessionId);

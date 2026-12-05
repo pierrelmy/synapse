@@ -77,3 +77,36 @@
   .calendar-day-events { display: none; }
   .hub-row.calendar-agenda-row { grid-template-columns: minmax(0,1fr); gap: 4px; }
 }
+
+.calendar-single-day { min-width: 0; }
+.calendar-single-day :is(.calendar-week-header, .calendar-week-grid) {
+  grid-template-columns: 62px minmax(0, 1fr);
+}
+.calendar-single-day .calendar-week-header:empty { display: none; }
+.calendar-now {
+  position: absolute;
+  z-index: 2;
+  inset-inline: 0;
+  border-block-start: 2px solid var(--accent);
+  pointer-events: none;
+}
+.calendar-now::before {
+  content: "";
+  position: absolute;
+  inset: -5px auto auto 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.calendar-now span {
+  position: absolute;
+  inset: 0 0 auto auto;
+  transform: translateY(-100%);
+  border-radius: 4px 4px 0 0;
+  padding-inline: 3px;
+  color: var(--accent);
+  background: var(--surface);
+  font-size: 10px;
+  white-space: nowrap;
+}

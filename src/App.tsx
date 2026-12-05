@@ -2,7 +2,7 @@ import { ChevronRight } from "lucide-react";
 import { lazy, Suspense } from "react";
 import { Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { CommandPalette } from "./app/CommandPalette";
-import { navigation, updatesLink } from "./app/navigation";
+import { navigation, settingsLink, updatesLink } from "./app/navigation";
 import { Appearance, useAppearance } from "./features/appearance/Appearance";
 import { NewProject, ProjectOverview, ProjectPage } from "./features/projects/ProjectPages";
 import { DocumentPage, DocumentsList, NewNote } from "./features/documents/Documents";
@@ -29,7 +29,8 @@ export default function App() {
   const appearance = useAppearance();
   const cloudSync = useCloudSync();
   const updates = useUpdates();
-  const links = updates.version ? [...navigation, updatesLink] : navigation;
+  const utilities = updates.version ? [settingsLink, updatesLink] : [settingsLink];
+  const links = [...navigation, ...utilities];
   const { pathname, search } = useLocation();
   const current = links.find(({ path }) => pathname === path || pathname.startsWith(path + "/")) ?? navigation[0];
 
@@ -44,17 +45,23 @@ export default function App() {
           <span>Synapse</span>
         </div>
         <CommandPalette />
-        <nav aria-label="Navigation principale">
-          {links.map(({ path, label, icon: Icon }) => {
-            const isUpdates = path === updatesLink.path;
-            const hasUpdate = isUpdates && updates.state.kind !== "ready" && Boolean(updates.pendingUpdate);
-            return <NavLink className={isUpdates ? "navigation-link updates-nav-link" : "navigation-link"} key={path} to={path}
-              aria-label={hasUpdate ? "Mise à jour · nouvelle version disponible" : undefined}>
+        <nav className="sidebar-navigation" aria-label="Navigation principale">
+          <div className="sidebar-links">
+            {navigation.map(({ path, label, icon: Icon }) => <NavLink className="navigation-link" key={path} to={path}>
               <Icon size={19} strokeWidth={1.8} aria-hidden="true" />
               <span>{label}</span>
-              {hasUpdate && <span className="update-dot" aria-hidden="true" />}
-            </NavLink>;
-          })}
+            </NavLink>)}
+          </div>
+          <div className="sidebar-utilities">
+            {utilities.map(({ path, label, icon: Icon }) => {
+              const hasUpdate = path === updatesLink.path && updates.state.kind !== "ready" && Boolean(updates.pendingUpdate);
+              const name = hasUpdate ? "Mise à jour · nouvelle version disponible" : label;
+              return <NavLink className="navigation-link sidebar-utility" key={path} to={path} aria-label={name} title={name}>
+                <Icon size={19} strokeWidth={1.8} aria-hidden="true" />
+                {hasUpdate && <span className="update-dot" aria-hidden="true" />}
+              </NavLink>;
+            })}
+          </div>
         </nav>
       </aside>
       <div className="main-area">

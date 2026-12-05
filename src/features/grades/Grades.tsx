@@ -62,7 +62,7 @@ export function Grades() {
 
   return (
     <>
-      <PageHeading title="Notes">
+      <PageHeading title="Cours">
         {!creating && <button className="button button-primary" type="button" onClick={() => setCreating(true)}>
           <Plus size={15} aria-hidden="true" /> Nouveau cours
         </button>}

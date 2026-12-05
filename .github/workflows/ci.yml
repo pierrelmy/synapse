@@ -63,6 +63,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
+          token: ${{ secrets.RELEASE_TOKEN }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '26'
@@ -92,7 +93,7 @@ jobs:
         working-directory: scripts/release
       - name: Versionner, compiler et publier
         env:
-          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ secrets.RELEASE_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           MACOS_SIGNING_MODE: ${{ vars.MACOS_SIGNING_MODE || 'ad-hoc' }}
@@ -105,11 +106,11 @@ jobs:
         run: node scripts/release/node_modules/semantic-release/bin/semantic-release.js
       - name: Retirer le binaire Synapse du cache des dépendances
         id: prune-release-cache
-        if: steps.release-cache.outcome == 'success' && steps.release-cache.outputs.cache-hit != 'true' && hashFiles('release-out/version.txt') != ''
+        if: always() && steps.release-cache.outcome == 'success' && steps.release-cache.outputs.cache-hit != 'true' && hashFiles('release-out/version.txt') != ''
         continue-on-error: true
         run: cargo clean --locked --manifest-path src-tauri/Cargo.toml --package tauri-app --release --target aarch64-apple-darwin
       - name: Enregistrer le cache Rust du paquet macOS
-        if: steps.prune-release-cache.outcome == 'success'
+        if: always() && steps.prune-release-cache.outcome == 'success'
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:

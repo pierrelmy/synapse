@@ -1,34 +1,35 @@
-<img src="public/synapse.png" alt="Logo de Synapse" width="96" height="96">
+<img src="public/synapse.png" alt="Logo de Synapse" width="72" height="72">
 
 # Synapse
 
-Synapse réunit le suivi des projets et des cours dans une application macOS utilisable hors ligne. L’application est développée avec Tauri, React, TypeScript et Rust.
+Application macOS de gestion de projets, de cours et de documents, conçue pour fonctionner hors ligne. Synapse est développée avec Tauri, React, TypeScript et Rust.
 
 ## Fonctionnalités
 
-- **Projets et planning** — Tâches, sous-tâches et jalons en liste, Kanban ou Gantt. Les échéances sont regroupées dans un calendrier avec rappels locaux.
-- **Documents** — Notes Markdown, pièces jointes, tags et aperçus hors ligne.
-- **Notes et sessions** — Suivi des résultats pondérés, dates d’évaluation facultatives, simulation de notes et bilan par session avec export CSV.
-- **Recherche rapide** — Accès aux projets, tâches, documents et cours via la palette de commandes (`⌘ K`).
+- **Planification** : projets, tâches, dépendances, jalons et rappels, avec des vues calendrier, Kanban et Gantt.
+- **Documents** : notes Markdown, pièces jointes, tags et aperçus hors ligne.
+- **Suivi des cours** : notes pondérées, simulation de résultats, bilan par session et export CSV.
+- **Recherche rapide** : accès aux projets, tâches, documents et cours depuis la palette de commandes (`⌘ K`).
 
-## Développement sur macOS
+## Développement
 
-Le paquet local cible les Mac Apple Silicon sous macOS 14.5 ou version ultérieure. Pour développer, installer Node.js avec npm, Rust et les outils Xcode, puis exécuter depuis la racine du projet.
+Le paquet macOS cible les Mac Apple Silicon sous macOS 14.5 ou version ultérieure. Installer Node.js avec npm, Rust et les outils en ligne de commande de Xcode, puis lancer depuis la racine du dépôt :
 
 ```sh
 npm ci
 npm run tauri dev
 ```
 
-Vérifier la compilation du frontend et exécuter les tests Rust.
+Pour vérifier le frontend et le code Rust :
 
 ```sh
 npm run build
+cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
 cargo test --locked --manifest-path src-tauri/Cargo.toml
 ```
 
-Les DMG Apple Silicon sont publiés dans **Releases**. [Processus de publication macOS](.github/releasing.md)
+Les versions macOS sont disponibles dans [GitHub Releases](https://github.com/pierrelmy/synapse/releases). Le processus de publication est décrit dans le [guide des releases](.github/releasing.md).
 
 ## Données et sauvegardes
 
-Synapse stocke sa base SQLite et ses pièces jointes dans `~/Library/Application Support/com.pierre.tauri-app/`. Dans **Réglages → Sauvegardes**, il est possible d’exporter ou de restaurer une archive `.nexusbackup`.
+La base SQLite et les pièces jointes sont stockées dans `~/Library/Application Support/com.pierre.tauri-app/`. La page **Réglages → Sauvegardes** permet d’exporter ou de restaurer une archive `.nexusbackup`.

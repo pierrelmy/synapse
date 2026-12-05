@@ -12,6 +12,7 @@ node_modules/
 /dist/
 /dist-ssr/
 /release-out/
+/.release-keys/
 *.tsbuildinfo
 
 # Packaged apps and installer images

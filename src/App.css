@@ -125,6 +125,8 @@ kbd {
 .sidebar nav { display: grid; gap: 4px; }
 .navigation-link { min-height: 40px; padding-inline: 10px; color: var(--muted); font-size: 13px; font-weight: 550; }
 .navigation-link[aria-current="page"] { color: var(--accent); background: var(--accent-wash); font-weight: 650; }
+.updates-nav-link { position: relative; }
+.update-dot { width: 8px; height: 8px; margin-inline-start: auto; border-radius: 50%; background: var(--accent); }
 
 .path-bar {
   border-block-end: 1px solid var(--line);
@@ -328,6 +330,8 @@ button:disabled { cursor: default; opacity: .66; }
     background: var(--surface);
     border-block-start: 1px solid var(--line);
   }
+  .sidebar nav:has(.updates-nav-link) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .update-dot { position: absolute; inset-block-start: 5px; inset-inline-start: calc(50% + 7px); }
   .navigation-link {
     flex-direction: column;
     justify-content: center;

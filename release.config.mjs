@@ -13,6 +13,9 @@ export default {
       assets: [
         "release-out/*.dmg",
         "release-out/*.dmg.sha256",
+        "release-out/*.app.tar.gz",
+        "release-out/*.app.tar.gz.sig",
+        "release-out/latest.json",
       ],
     }],
   ],

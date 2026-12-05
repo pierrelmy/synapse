@@ -2,7 +2,7 @@ import { ChevronRight } from "lucide-react";
 import { lazy, Suspense } from "react";
 import { Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { CommandPalette } from "./app/CommandPalette";
-import { navigation } from "./app/navigation";
+import { navigation, updatesLink } from "./app/navigation";
 import { Appearance, useAppearance } from "./features/appearance/Appearance";
 import { NewProject, ProjectOverview, ProjectPage } from "./features/projects/ProjectPages";
 import { DocumentPage, DocumentsList, NewNote } from "./features/documents/Documents";
@@ -18,16 +18,20 @@ import { Trash } from "./features/organizer/Trash";
 import { Calendar } from "./features/organizer/Calendar";
 import { UndoNotice } from "./features/organizer/Actions";
 import { useCloudSync } from "./features/icloud/useCloudSync";
+import { useUpdates } from "./features/updates/useUpdates";
 import "./App.css";
 
 const Grades = lazy(() => import("./features/grades/Grades").then((module) => ({ default: module.Grades })));
 const CoursePage = lazy(() => import("./features/grades/Grades").then((module) => ({ default: module.CoursePage })));
+const Updates = lazy(() => import("./features/updates/Updates").then((module) => ({ default: module.Updates })));
 
 export default function App() {
   const appearance = useAppearance();
   const cloudSync = useCloudSync();
+  const updates = useUpdates();
+  const links = updates.version ? [...navigation, updatesLink] : navigation;
   const { pathname } = useLocation();
-  const current = navigation.find(({ path }) => pathname === path || pathname.startsWith(path + "/")) ?? navigation[0];
+  const current = links.find(({ path }) => pathname === path || pathname.startsWith(path + "/")) ?? navigation[0];
 
   return (
     <div className="workspace">
@@ -41,12 +45,16 @@ export default function App() {
         </div>
         <CommandPalette />
         <nav aria-label="Navigation principale">
-          {navigation.map(({ path, label, icon: Icon }) => (
-            <NavLink className="navigation-link" key={path} to={path}>
+          {links.map(({ path, label, icon: Icon }) => {
+            const isUpdates = path === updatesLink.path;
+            const hasUpdate = isUpdates && updates.state.kind !== "ready" && Boolean(updates.pendingUpdate);
+            return <NavLink className={isUpdates ? "navigation-link updates-nav-link" : "navigation-link"} key={path} to={path}
+              aria-label={hasUpdate ? "Mise à jour · nouvelle version disponible" : undefined}>
               <Icon size={19} strokeWidth={1.8} aria-hidden="true" />
               <span>{label}</span>
-            </NavLink>
-          ))}
+              {hasUpdate && <span className="update-dot" aria-hidden="true" />}
+            </NavLink>;
+          })}
         </nav>
       </aside>
       <div className="main-area">
@@ -96,6 +104,7 @@ export default function App() {
               </Route>
               <Route path="/notes" element={<Grades />} />
               <Route path="/notes/:courseId" element={<CoursePage />} />
+              {updates.version && <Route path={updatesLink.path} element={<Updates updates={updates} />} />}
               <Route path="/reglages" element={<Appearance {...appearance} />} />
               <Route path="/reglages/sauvegardes" element={<Backups />} />
               <Route path="/reglages/icloud" element={<ICloudStatus {...cloudSync} />} />

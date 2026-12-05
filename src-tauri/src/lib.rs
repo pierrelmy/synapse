@@ -18,6 +18,12 @@ pub fn run() {
             });
         })
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            {
+                app.handle()
+                    .plugin(tauri_plugin_updater::Builder::new().build())?;
+                app.handle().plugin(tauri_plugin_process::init())?;
+            }
             let path = platform::database_path(app.handle())?;
             let store = Arc::new(storage::Store::new(path));
             app.manage(Arc::clone(&store));

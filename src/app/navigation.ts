@@ -1,4 +1,6 @@
-import { Archive, BookOpen, CalendarDays, Cloud, FolderKanban, Settings2, Layers2, Inbox, Trash2 } from "lucide-react";
+import { Archive, BookOpen, CalendarDays, Cloud, Download, FolderKanban, Settings2, Layers2, Inbox, Trash2 } from "lucide-react";
+
+export const updatesLink = { path: "/mise-a-jour", label: "Mise à jour", icon: Download } as const;
 
 export const navigation = [
   { path: "/aujourdhui", label: "Aujourd’hui", icon: CalendarDays },

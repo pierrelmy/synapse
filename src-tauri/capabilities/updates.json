@@ -1,0 +1,20 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "updates",
+  "description": "Check for and install Synapse updates on macOS",
+  "platforms": ["macOS"],
+  "windows": ["main"],
+  "permissions": [
+    "updater:allow-check",
+    "updater:allow-download-and-install",
+    "core:resources:allow-close",
+    "process:allow-restart",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        { "url": "https://github.com/pierrelmy/synapse/releases" },
+        { "url": "https://github.com/pierrelmy/synapse/releases/tag/*" }
+      ]
+    }
+  ]
+}

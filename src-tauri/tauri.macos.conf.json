@@ -1,0 +1,12 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "plugins": {
+    "updater": {
+      "requireSignedVersion": true,
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDkyNkY5NkY5N0RFOUI2RkQKUldUOXR1bDkrWlp2a2xCMHhqVlZQQVF4MGR0a0FkNW9Hckh2VTJHMlhUa1R4bEVsT3BiQlZHeWwK",
+      "endpoints": [
+        "https://github.com/pierrelmy/synapse/releases/latest/download/latest.json"
+      ]
+    }
+  }
+}

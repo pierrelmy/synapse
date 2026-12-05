@@ -1,0 +1,42 @@
+.update-summary, .update-release {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--panel-radius);
+  background: var(--surface);
+}
+
+.update-summary { display: grid; gap: 12px; }
+.update-summary p { margin: 0; }
+
+.update-versions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+.update-versions div { padding: 10px 12px; border-radius: var(--radius); background: var(--quiet); }
+.update-versions dt { color: var(--muted); font-size: 13px; }
+.update-versions dd { margin: 3px 0 0; font-size: 19px; font-weight: 650; font-variant-numeric: tabular-nums; }
+
+.update-progress { display: grid; gap: 5px; }
+.update-progress progress { width: 100%; accent-color: var(--accent); }
+
+.update-changelog { display: grid; gap: 12px; margin-block-start: 22px; }
+.update-changelog h2 { margin: 0; font-size: 18px; }
+
+.update-release { overflow-wrap: anywhere; }
+.update-release > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.update-release h3 { margin: 0; font-size: 16px; }
+.update-release :is(h1, h2, h3):not(header *) { font-size: 14px; }
+.update-release :is(p, ul, ol) { margin-block: 8px; }
+.update-release > :last-child { margin-block-end: 0; }
+.update-release pre { overflow: auto; }

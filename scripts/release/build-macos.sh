@@ -49,8 +49,12 @@ case "$signing_mode" in
     ;;
 esac
 
+updater_artifacts=false
+if [[ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]]; then
+  updater_artifacts=true
+fi
 npm run tauri -- build --target aarch64-apple-darwin --bundles app,dmg --ci \
-  --config "{\"version\":\"$version\"}" -- --locked
+  --config "{\"version\":\"$version\",\"bundle\":{\"createUpdaterArtifacts\":$updater_artifacts}}" -- --locked
 
 bundle_dir=src-tauri/target/aarch64-apple-darwin/release/bundle
 dmg="$bundle_dir/dmg/Synapse_${version}_aarch64.dmg"
@@ -85,3 +89,12 @@ mkdir -p release-out
 name="Synapse-$version-macos-arm64.dmg"
 cp "$dmg" "release-out/$name"
 (cd release-out; shasum -a 256 "$name" > "$name.sha256")
+
+if [[ "$updater_artifacts" == true ]]; then
+  archive="$bundle_dir/macos/Synapse.app.tar.gz"
+  test -s "$archive.sig"
+  gzip -t "$archive"
+  update_name="Synapse-$version-macos-arm64.app.tar.gz"
+  cp "$archive" "release-out/$update_name"
+  cp "$archive.sig" "release-out/$update_name.sig"
+fi

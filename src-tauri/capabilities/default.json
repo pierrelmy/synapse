@@ -4,6 +4,8 @@
   "description": "Synapse project workspace",
   "windows": ["main"],
   "permissions": [
+    "core:app:allow-bundle-type",
+    "core:app:allow-version",
     "allow-list-projects",
     "allow-get-project",
     "allow-create-project",

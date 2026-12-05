@@ -21,10 +21,24 @@ expected_checksum=$(cat "release-out/$name.sha256")
 actual_checksum=$(cd release-out; shasum -a 256 "$name")
 test "$expected_checksum" = "$actual_checksum"
 
+files=("release-out/$name" "release-out/$name.sha256")
+if [[ -f release-out/latest.json ]]; then
+  archive="Synapse-$version-macos-arm64.app.tar.gz"
+  signature=$(cat "release-out/$archive.sig")
+  gzip -t "release-out/$archive"
+  jq -e --arg version "$version" --arg signature "$signature" \
+    --arg url "https://github.com/${GITHUB_REPOSITORY:-pierrelmy/synapse}/releases/download/$tag/$archive" \
+    '.version == $version and .platforms["darwin-aarch64"] == {url: $url, signature: $signature}' \
+    release-out/latest.json >/dev/null
+  files+=("release-out/$archive" "release-out/$archive.sig" "release-out/latest.json")
+fi
+expected_assets=$(printf '%s\n' "${files[@]##*/}" | jq -R . | jq -s .)
+
 # Une erreur API autre qu’une absence de release doit interrompre la reprise.
 if release=$(gh release view "$tag" --json isDraft,assets 2>&1); then
   if [[ "$(jq -r '.isDraft' <<< "$release")" == false ]]; then
-    if jq -e --arg dmg "$name" '.assets | map(select(.state == "uploaded") | .name) | index($dmg) != null and index($dmg + ".sha256") != null' <<< "$release" >/dev/null; then
+    if jq -e --argjson expected "$expected_assets" \
+      '($expected - [.assets[] | select(.state == "uploaded") | .name]) | length == 0' <<< "$release" >/dev/null; then
       echo "La release $tag est déjà publiée et complète."
       exit 0
     fi
@@ -39,5 +53,5 @@ else
   gh release create "$tag" --verify-tag --draft --title "Synapse $tag" --notes-file release-out/notes.md
 fi
 
-gh release upload "$tag" "release-out/$name" "release-out/$name.sha256" --clobber
+gh release upload "$tag" "${files[@]}" --clobber
 gh release edit "$tag" --draft=false

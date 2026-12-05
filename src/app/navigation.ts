@@ -1,0 +1,18 @@
+import { Archive, BookOpen, CalendarDays, Cloud, FolderKanban, Settings2, Layers2, Inbox, Trash2 } from "lucide-react";
+
+export const navigation = [
+  { path: "/aujourdhui", label: "Aujourd’hui", icon: CalendarDays },
+  { path: "/projets", label: "Projets", icon: FolderKanban },
+  { path: "/notes", label: "Notes", icon: BookOpen },
+  { path: "/sessions", label: "Sessions", icon: Layers2 },
+  { path: "/reglages", label: "Réglages", icon: Settings2 },
+] as const;
+
+export const commands = [
+  ...navigation,
+  { path: "/aujourdhui/boite", label: "Saisie rapide · Boîte de réception", icon: Inbox },
+  { path: "/aujourdhui/calendrier", label: "Calendrier", icon: CalendarDays },
+  { path: "/reglages/corbeille", label: "Corbeille", icon: Trash2 },
+  { path: "/reglages/sauvegardes", label: "Sauvegardes", icon: Archive },
+  { path: "/reglages/icloud", label: "iCloud", icon: Cloud },
+] as const;

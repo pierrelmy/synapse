@@ -1,0 +1,44 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Synapse",
+  "version": "0.1.0",
+  "identifier": "com.pierre.tauri-app",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Synapse",
+        "width": 1080,
+        "height": 720,
+        "minWidth": 390,
+        "minHeight": 440
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src 'self' blob: data: ipc: http://ipc.localhost; img-src 'self' data: blob:; media-src nexus-media: blob:; font-src 'self' data: blob:; worker-src 'self'; object-src 'none'; base-uri 'none'; style-src 'self' 'sha256-IRGtDaJoWUyd8zoPZ2Rl1Ad5ErPWovCmj1jXl1LdmQA=' 'sha256-Kf7/sUbgqFJXjmEU4ouAuE2GpLidyjTxmVez5zPkWyQ=' 'sha256-HR6/MuuYfB8aijiNP5MPm3YOR8WqVmL7UkE3Q8OslTs='",
+      "devCsp": "default-src 'self'; connect-src 'self' blob: data: ipc: http://ipc.localhost ws://localhost:1420; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src nexus-media: blob:; font-src 'self' data: blob:; worker-src 'self'; object-src 'none'; base-uri 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "macOS": {
+      "minimumSystemVersion": "14.5",
+      "files": {
+        "Resources/Assets.car": "icons/Assets.car"
+      }
+    },
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
+  }
+}

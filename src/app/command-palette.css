@@ -1,0 +1,56 @@
+.command-palette .command-palette-content > .fixed:first-child {
+  background: #10101a70;
+}
+
+.command-palette[role="dialog"] { color: var(--text); }
+.command-palette[role="dialog"] .bg-white {
+  background: var(--surface);
+  border: 1px solid var(--button-line);
+  border-radius: var(--panel-radius);
+  box-shadow: 0 16px 56px #0004;
+  max-width: 460px;
+}
+.command-palette[role="dialog"] .divide-y > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--line);
+}
+
+.command-palette #command-palette-search-input {
+  color: var(--text);
+  font-family: inherit;
+  padding-inline: 8px 40px;
+}
+.command-palette #command-palette-search-input::placeholder { color: var(--muted); }
+.command-palette .nexus-command-item { min-height: 40px; color: var(--text); }
+/* react-cmdk colors this label according to the system theme. */
+.command-palette .nexus-command-item .truncate { color: inherit; }
+.command-palette .nexus-command-item svg { flex: none; color: var(--muted); }
+.command-palette .nexus-command-selected,
+.command-palette .nexus-command-item:hover,
+.command-palette .nexus-command-item:focus-visible { background: var(--accent-wash); }
+.command-palette .nexus-command-feedback { padding: 7px 12px; color: var(--muted); }
+.command-palette .command-hit { display: grid; min-width: 0; overflow-wrap: anywhere; text-align: start; }
+.command-palette .command-hit small { color: var(--muted); font-size: 12px; }
+
+.command-palette .nexus-command-labels {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 740px) {
+  .command-palette .command-palette-content > .fixed { align-items: flex-start; }
+  .command-palette .command-palette-content > .fixed > .flex {
+    height: min(440px, 62dvh);
+    margin-block-start: env(safe-area-inset-top);
+  }
+}
+@media (pointer: coarse) {
+  .command-palette #command-palette-search-input { font-size: 16px; }
+  .command-palette .nexus-command-item { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .command-palette .command-palette-content * { transition-duration: 0s !important; }
+}

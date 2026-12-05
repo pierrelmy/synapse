@@ -1,0 +1,28 @@
+.organizer-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 160px), 1fr)); gap:12px; }
+.trash-action,.undo-notice { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.undo-notice { margin-block-end:18px; padding:8px 12px; border:1px solid var(--line); border-radius:var(--panel-radius); background:var(--quiet); }
+.undo-notice > span { flex:1 1 140px; }
+.undo-notice > p { flex-basis:100%; margin:0; }
+.capture-row { grid-template-columns:minmax(0,1fr) auto; }
+.capture-row > form { align-items:end; }
+.item-history { margin-block:12px 18px; border:1px solid var(--line); border-radius:var(--radius); padding:8px 12px; min-width:0; }
+.item-history summary { cursor:pointer; font-weight:600; min-height:28px; }
+.item-history summary svg { vertical-align:middle; margin-inline-end:5px; }
+.history-row { padding:10px 12px; overflow-wrap:anywhere; }
+.history-row + .history-row { border-block-start:1px solid var(--line); }
+.history-text { white-space:pre-wrap; max-height:12rem; overflow:auto; }
+.report-export,.calendar-agenda { margin-block-start:15px; }
+.calendar-filters { max-width:750px; margin-block-end:12px; }
+.calendar-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; text-align:center; }
+.calendar-grid > span { font-size:12px; align-self:center; }
+.calendar-day { display:grid; place-content:center; gap:2px; min-height:44px; padding:3px; border:1px solid var(--line);
+  border-radius:var(--radius); background:var(--surface); color:var(--text); }
+.calendar-day[aria-pressed="true"] { border-color:var(--accent); color:var(--accent); background:var(--accent-wash); }
+.calendar-day[aria-current="date"] { font-weight:700; }
+.calendar-day small { color:var(--accent); font-size:11px; }
+.organizer-compact { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.organizer-compact > .project-field { flex:1 1 180px; min-width:0; }
+@media(max-width:740px) {
+  .capture-row { grid-template-columns:1fr; }
+  .calendar-panel { padding:10px; }
+}

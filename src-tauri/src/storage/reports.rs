@@ -1,0 +1,305 @@
+use rusqlite::{Connection, params};
+use serde::Serialize;
+use uuid::Uuid;
+
+use super::{grades, organizer, storage_error};
+use crate::domain::AppError;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Event {
+    id: String,
+    kind: String,
+    project_id: String,
+    project: String,
+    title: String,
+    due: String,
+    session_id: Option<String>,
+}
+
+pub fn calendar(
+    db: &Connection,
+    project: Option<Uuid>,
+    session: Option<Uuid>,
+) -> Result<Vec<Event>, AppError> {
+    let mut statement=db.prepare(
+        "WITH events(id,kind,project_id,project,title,due,session_id) AS (
+           SELECT t.id,'task',p.id,p.name,t.title,coalesce(t.due_date,m.due_date),p.session_id
+           FROM active_tasks t JOIN active_projects p ON p.id=t.project_id LEFT JOIN milestones m ON m.id=t.milestone_id
+           UNION ALL
+           SELECT m.id,'milestone',p.id,p.name,m.title,m.due_date,p.session_id
+           FROM milestones m JOIN active_projects p ON p.id=m.project_id
+        ) SELECT * FROM events WHERE due IS NOT NULL AND (?1 IS NULL OR project_id=?1)
+          AND (?2 IS NULL OR session_id=?2) ORDER BY due,title,id"
+    ).map_err(storage_error)?;
+    statement
+        .query_map(
+            params![
+                project.map(|id| id.to_string()),
+                session.map(|id| id.to_string())
+            ],
+            |r| {
+                Ok(Event {
+                    id: r.get(0)?,
+                    kind: r.get(1)?,
+                    project_id: r.get(2)?,
+                    project: r.get(3)?,
+                    title: r.get(4)?,
+                    due: r.get(5)?,
+                    session_id: r.get(6)?,
+                })
+            },
+        )
+        .map_err(storage_error)?
+        .collect::<Result<_, _>>()
+        .map_err(storage_error)
+}
+
+fn ics_text(value: &str) -> String {
+    value
+        .replace('\\', "\\\\")
+        .replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .replace('\n', "\\n")
+        .replace(';', "\\;")
+        .replace(',', "\\,")
+}
+
+fn ics_line(out: &mut String, line: &str) {
+    let mut bytes = 0;
+    for ch in line.chars() {
+        if bytes + ch.len_utf8() > 75 {
+            out.push_str("\r\n ");
+            bytes = 1;
+        }
+        out.push(ch);
+        bytes += ch.len_utf8();
+    }
+    out.push_str("\r\n");
+}
+
+pub fn ics(
+    db: &Connection,
+    project: Option<Uuid>,
+    session: Option<Uuid>,
+) -> Result<String, AppError> {
+    let stamp: String = db
+        .query_row("SELECT strftime('%Y%m%dT%H%M%SZ','now')", [], |r| r.get(0))
+        .map_err(storage_error)?;
+    let mut text = String::from(
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Synapse//Echeances//FR\r\nCALSCALE:GREGORIAN\r\n",
+    );
+    for event in calendar(db, project, session)? {
+        text.push_str("BEGIN:VEVENT\r\n");
+        ics_line(
+            &mut text,
+            &format!("UID:{}-{}@nexus.local", event.kind, event.id),
+        );
+        ics_line(&mut text, &format!("DTSTAMP:{stamp}"));
+        ics_line(
+            &mut text,
+            &format!("DTSTART;VALUE=DATE:{}", event.due.replace('-', "")),
+        );
+        ics_line(&mut text, &format!("SUMMARY:{}", ics_text(&event.title)));
+        ics_line(
+            &mut text,
+            &format!("DESCRIPTION:{}", ics_text(&event.project)),
+        );
+        text.push_str("END:VEVENT\r\n");
+    }
+    text.push_str("END:VCALENDAR\r\n");
+    Ok(text)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CourseReport {
+    id: String,
+    name: String,
+    weighted: u32,
+    assessed: u32,
+    assigned: u32,
+    threshold: Option<u32>,
+    letter: Option<String>,
+    result: String,
+}
+
+pub fn session_report(db: &Connection, session: Uuid) -> Result<Vec<CourseReport>, AppError> {
+    let mut statement = db
+        .prepare("SELECT id FROM courses WHERE session_id=?1 ORDER BY name COLLATE NOCASE,id")
+        .map_err(storage_error)?;
+    let ids = statement
+        .query_map([session.to_string()], |r| r.get::<_, String>(0))
+        .map_err(storage_error)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(storage_error)?;
+    ids.into_iter()
+        .map(|id| {
+            let uuid = id.parse().map_err(|_| AppError::Storage)?;
+            let detail = grades::get(db, uuid)?;
+            let progress = detail.course.progress;
+            let threshold = detail.course.course.pass_threshold;
+            let complete = progress.scored_weight == 10_000;
+            let letter = if complete {
+                organizer::letters(db, uuid)?
+                    .into_iter()
+                    .find(|letter| progress.earned >= letter.threshold * 10_000)
+                    .map(|letter| letter.label)
+            } else {
+                None
+            };
+            let result = match (complete, threshold) {
+                (false, _) => "Provisoire",
+                (true, Some(goal)) if progress.earned >= goal * 10_000 => "Réussi",
+                (true, Some(_)) => "Seuil non atteint",
+                _ => "Complet",
+            }
+            .to_string();
+            Ok(CourseReport {
+                id,
+                name: detail.course.course.name,
+                weighted: progress.earned,
+                assessed: progress.scored_weight,
+                assigned: progress.assigned_weight,
+                threshold,
+                letter,
+                result,
+            })
+        })
+        .collect()
+}
+
+fn csv_cell(value: &str) -> String {
+    let escape = value.trim_start().starts_with(['=', '+', '-', '@'])
+        || value.starts_with(['\t', '\r', '\n']);
+    format!(
+        "\"{}{}\"",
+        if escape { "'" } else { "" },
+        value.replace('"', "\"\"")
+    )
+}
+
+pub fn csv(db: &Connection, session: Uuid) -> Result<String, AppError> {
+    let mut output = String::from(
+        "\u{feff}Cours,Total pondéré sur 100,Pondération notée (%),Pondération attribuée (%),Seuil (%),Lettre,Résultat\r\n",
+    );
+    for item in session_report(db, session)? {
+        output.push_str(&format!(
+            "{},{},{},{},{},{},{}\r\n",
+            csv_cell(&item.name),
+            f64::from(item.weighted) / 1_000_000.0,
+            f64::from(item.assessed) / 100.0,
+            f64::from(item.assigned) / 100.0,
+            item.threshold
+                .map(|x| (f64::from(x) / 100.0).to_string())
+                .unwrap_or_default(),
+            csv_cell(item.letter.as_deref().unwrap_or_default()),
+            csv_cell(&item.result)
+        ));
+    }
+    Ok(output)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        domain::{
+            ProjectInput,
+            grades::{CourseInput, GradeInput},
+            planning::{Status, TaskInput},
+        },
+        storage::{
+            create_project, initialize, planning,
+            workspace::{self, MemberKind},
+        },
+    };
+
+    #[test]
+    fn exports_scoped_calendar_and_session_results() {
+        let mut db = Connection::open_in_memory().unwrap();
+        initialize(&mut db).unwrap();
+        let project: Uuid = create_project(
+            &db,
+            ProjectInput {
+                name: "Projet, été".into(),
+                description: String::new(),
+                repository_url: None,
+                accent: None,
+            },
+        )
+        .unwrap()
+        .id
+        .parse()
+        .unwrap();
+        workspace::save_session(&db, None, "Hiver".into(), true).unwrap();
+        let session: Uuid = workspace::sessions(&db).unwrap().sessions[0]
+            .id
+            .parse()
+            .unwrap();
+        workspace::assign(&db, MemberKind::Project, project, Some(session)).unwrap();
+        planning::save_task(
+            &db,
+            project,
+            None,
+            TaskInput {
+                title: "Échéance; ".to_string() + &"é".repeat(80),
+                status: Status::Done,
+                parent_id: None,
+                milestone_id: None,
+                start_date: None,
+                due_date: Some("2027-02-10".into()),
+            },
+        )
+        .unwrap();
+        let archive = ics(&db, None, Some(session)).unwrap();
+        assert!(archive.contains("DTSTART;VALUE=DATE:20270210"));
+        assert!(archive.contains("DESCRIPTION:Projet\\, été"));
+        assert!(archive.contains("SUMMARY:Échéance\\;"));
+        assert!(archive.split("\r\n").all(|line| line.len() <= 75));
+        assert!(
+            !ics(&db, Some(Uuid::new_v4()), None)
+                .unwrap()
+                .contains("VEVENT")
+        );
+
+        let course: Uuid = grades::save_course(
+            &db,
+            None,
+            CourseInput {
+                name: "=Cours".into(),
+                pass_threshold: Some(6000),
+            },
+        )
+        .unwrap()
+        .id
+        .parse()
+        .unwrap();
+        workspace::assign(&db, MemberKind::Course, course, Some(session)).unwrap();
+        grades::save_grade(
+            &db,
+            course,
+            None,
+            GradeInput {
+                name: "Final".into(),
+                date: None,
+                score: Some(8500),
+                points: None,
+                weight: 10_000,
+                target: None,
+            },
+        )
+        .unwrap();
+        organizer::save_letters(
+            &db,
+            course,
+            vec![organizer::Letter {
+                label: "B".into(),
+                threshold: 8000,
+            }],
+        )
+        .unwrap();
+        let report = csv(&db, session).unwrap();
+        assert!(report.contains("\"'=Cours\",85,100,100,60,\"B\",\"Réussi\""));
+    }
+}

@@ -1,0 +1,61 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# JavaScript and TypeScript build output
+node_modules/
+/dist/
+/dist-ssr/
+*.tsbuildinfo
+
+# Packaged apps and installer images
+*.app/
+*.dmg
+*.ipa
+*.xcarchive/
+*.dSYM/
+
+# Local configuration and signing credentials
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.local
+/.aws/
+*.p8
+*.p12
+*.pfx
+*.pem
+*.key
+*.mobileprovision
+*.provisionprofile
+
+# Local Synapse data and backups
+/attachments/
+/backups/
+*.nexusbackup
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Documents
+docs/
+
+.vscode/

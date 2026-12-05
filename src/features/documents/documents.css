@@ -1,0 +1,74 @@
+.document-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.page-actions { max-width: 100%; }
+.document-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-block-end: 14px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.document-filter select {
+  max-width: 100%;
+  min-height: 34px;
+  padding: 4px 8px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius);
+  color: var(--text);
+  background: var(--surface);
+}
+.document-row { display: flex; flex-wrap: wrap; align-items: center; }
+.document-row > a { flex: 1 1 190px; min-width: 0; }
+.document-row > .document-tags { padding: 4px 12px 8px; }
+.document-tags {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+}
+.document-tags li {
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--quiet);
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.document-content {
+  max-width: 790px;
+  margin-block-start: 18px;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--quiet);
+  overflow-wrap: anywhere;
+}
+.document-content > :first-child { margin-block-start: 0; }
+.document-content > :last-child { margin-block-end: 0; }
+.document-content :is(pre, code), #document-markdown { font-family: var(--mono); }
+.document-content pre { overflow: auto; padding: 10px; background: var(--surface); }
+.document-content blockquote { border-inline-start: 2px solid var(--line); margin-inline-start: 0; padding-inline-start: 12px; }
+.mermaid-block { margin-block: 1em; }
+.mermaid-scroll {
+  overflow-x: auto;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color-scheme: light;
+  background: #fff;
+}
+.mermaid-scroll img { display: block; height: auto; margin-inline: auto; }
+.mermaid-staging {
+  position: fixed;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+  font-family: system-ui, sans-serif;
+  font-size: 16px;
+  overflow: hidden;
+}
+.document-form { max-width: 790px; }

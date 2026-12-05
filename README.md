@@ -27,6 +27,8 @@ npm run build
 cargo test --locked --manifest-path src-tauri/Cargo.toml
 ```
 
+Les DMG Apple Silicon sont publiés dans **Releases**. [Processus de publication macOS](.github/releasing.md)
+
 ## Données et sauvegardes
 
 Synapse stocke sa base SQLite et ses pièces jointes dans `~/Library/Application Support/com.pierre.tauri-app/`. Dans **Réglages → Sauvegardes**, il est possible d’exporter ou de restaurer une archive `.nexusbackup`.

@@ -1,0 +1,49 @@
+name: Reprendre une release macOS
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Identifiant de l’exécution CI ayant conservé le DMG
+        type: string
+        required: true
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  recover:
+    name: Publier les fichiers sur le tag existant
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: synapse-macos-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Vérifier l’origine de l’artefact
+        id: origin
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          commit=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" \
+            --jq 'select(.head_branch == "main" and .event == "push" and .path == ".github/workflows/ci.yml" and .conclusion == "failure") | .head_sha')
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+          printf 'commit=%s\n' "$commit" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: synapse-macos-release
+          path: release-out
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+      - name: Terminer la publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_COMMIT: ${{ steps.origin.outputs.commit }}
+        run: bash scripts/release/recover.sh "$EXPECTED_COMMIT"

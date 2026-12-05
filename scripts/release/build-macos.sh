@@ -25,6 +25,10 @@ trap cleanup EXIT
 
 case "$signing_mode" in
   ad-hoc)
+    # Tauri attempts to import a certificate even if the CI variable is empty.
+    unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD
+    unset APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_PATH APPLE_NOTARY_KEY
+    unset APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
     export APPLE_SIGNING_IDENTITY=-
     ;;
   developer-id)

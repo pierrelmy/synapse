@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
 
+env:
+  RUSTUP_TOOLCHAIN: '1.100.1'
+
 jobs:
   check:
     name: Vérifier Synapse
@@ -22,11 +25,18 @@ jobs:
           node-version: '26'
           cache: npm
       - name: Installer Rust et rustfmt
-        run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt
+      - name: Réutiliser les dépendances Rust des tests
+        uses: Swatinem/rust-cache@e9d7b9f1e587218970671bac74e5511ed9506e6a # v2
+        with:
+          workspaces: src-tauri -> target
+          key: macos-26-debug
+          cache-bin: false
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       - run: npm ci
       - run: npm run build
-      - run: cargo +1.100.1 fmt --manifest-path src-tauri/Cargo.toml -- --check
-      - run: cargo +1.100.1 test --locked --manifest-path src-tauri/Cargo.toml
+      - run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
 
   release:
     name: Publier Synapse pour macOS
@@ -39,6 +49,12 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: write
+    env:
+      RELEASE_CACHE_PATHS: |
+        ~/.cargo/registry/index
+        ~/.cargo/registry/cache
+        src-tauri/target/release/build
+        src-tauri/target/aarch64-apple-darwin/release/build
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -51,7 +67,22 @@ jobs:
             package-lock.json
             scripts/release/package-lock.json
       - name: Installer Rust
-        run: rustup toolchain install 1.100.1 --profile minimal --target aarch64-apple-darwin
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target aarch64-apple-darwin
+      - name: Identifier la version de Xcode
+        id: xcode
+        continue-on-error: true
+        run: |
+          version=$(xcodebuild -version | awk '/^Build version / { print $3 }')
+          test -n "$version"
+          printf 'build=%s\n' "$version" >> "$GITHUB_OUTPUT"
+      - name: Restaurer le cache Rust du paquet macOS
+        id: release-cache
+        if: steps.xcode.outcome == 'success'
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ env.RELEASE_CACHE_PATHS }}
+          key: release-rust-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.RUSTUP_TOOLCHAIN }}-${{ steps.xcode.outputs.build }}-${{ hashFiles('src-tauri/Cargo.toml', 'src-tauri/Cargo.lock', 'src-tauri/tauri.conf.json') }}
       - run: npm ci
       - run: npm ci --ignore-scripts
         working-directory: scripts/release
@@ -60,7 +91,6 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          RUSTUP_TOOLCHAIN: '1.100.1'
           MACOS_SIGNING_MODE: ${{ vars.MACOS_SIGNING_MODE || 'ad-hoc' }}
           APPLE_SIGNING_IDENTITY: ${{ vars.MACOS_SIGNING_MODE == 'developer-id' && secrets.APPLE_SIGNING_IDENTITY || '' }}
           APPLE_CERTIFICATE: ${{ vars.MACOS_SIGNING_MODE == 'developer-id' && secrets.APPLE_CERTIFICATE || '' }}
@@ -69,6 +99,18 @@ jobs:
           APPLE_API_ISSUER: ${{ vars.MACOS_SIGNING_MODE == 'developer-id' && secrets.APPLE_API_ISSUER || '' }}
           APPLE_NOTARY_KEY: ${{ vars.MACOS_SIGNING_MODE == 'developer-id' && secrets.APPLE_NOTARY_KEY || '' }}
         run: node scripts/release/node_modules/semantic-release/bin/semantic-release.js
+      - name: Retirer le binaire Synapse du cache des dépendances
+        id: prune-release-cache
+        if: steps.release-cache.outcome == 'success' && steps.release-cache.outputs.cache-hit != 'true' && hashFiles('release-out/version.txt') != ''
+        continue-on-error: true
+        run: cargo clean --locked --manifest-path src-tauri/Cargo.toml --package tauri-app --release --target aarch64-apple-darwin
+      - name: Enregistrer le cache Rust du paquet macOS
+        if: steps.prune-release-cache.outcome == 'success'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ env.RELEASE_CACHE_PATHS }}
+          key: ${{ steps.release-cache.outputs.cache-primary-key }}
       - name: Conserver les fichiers pour une reprise
         if: failure() && hashFiles('release-out/version.txt') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

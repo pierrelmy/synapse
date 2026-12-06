@@ -5,6 +5,7 @@ import { errorMessage } from "../../api/registry";
 import { workspace, type BackupPreview } from "../../api/workspace";
 import { AnimatedNumber } from "../../ui/AnimatedNumber";
 import { PageHeading } from "../../ui/PageHeading";
+import { useDateTime } from "../appearance/dateTime";
 import "./workspace.css";
 
 function missingAttachments(count: number) {
@@ -13,6 +14,7 @@ function missingAttachments(count: number) {
 
 export function Backups() {
   const cache = useQueryClient();
+  const { formatInstant } = useDateTime();
   const [preview, setPreview] = useState<BackupPreview | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
@@ -42,9 +44,17 @@ export function Backups() {
       </div>
       {preview && <div className="backup-preview">
         <h2><Archive size={16} aria-hidden="true" /> Contenu de l’archive</h2>
+        {preview.metadata && <dl>
+          <div>
+            <dt>Archive créée le</dt>
+            <dd><time dateTime={preview.metadata.createdAt}>{formatInstant(new Date(preview.metadata.createdAt))}</time></dd>
+          </div>
+          <div><dt>Version de Synapse</dt><dd>{preview.metadata.appVersion}</dd></div>
+        </dl>}
         <dl>
           {([
-            ["Projets", preview.projects], ["Cours", preview.courses], ["Évaluations", preview.grades],
+            ["Sessions", preview.sessions], ["Projets", preview.projects], ["Tâches", preview.tasks],
+            ["Cours", preview.courses], ["Séances et séries", preview.meetings], ["Évaluations", preview.grades],
             ["Documents", preview.documents], ["Pièces jointes incluses", preview.attachments],
           ] as const).map(([label, count]) => <div key={label}><dt>{label}</dt><dd><AnimatedNumber value={count} /></dd></div>)}
         </dl>

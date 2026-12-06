@@ -5,6 +5,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use jiff::Timestamp;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, blob::ZeroBlob, params};
 use serde::Serialize;
 use uuid::Uuid;
@@ -68,12 +69,23 @@ const TABLES: &[(&str, &str)] = &[
 #[serde(rename_all = "camelCase")]
 pub struct Preview {
     pub token: Uuid,
+    pub metadata: Option<ArchiveMetadata>,
     pub projects: u32,
     pub courses: u32,
+    pub sessions: u32,
+    pub tasks: u32,
+    pub meetings: u32,
     pub grades: u32,
     pub documents: u32,
     pub attachments: u32,
     pub missing_attachments: u32,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArchiveMetadata {
+    pub created_at: Timestamp,
+    pub app_version: String,
 }
 
 #[derive(Serialize)]
@@ -110,7 +122,7 @@ pub fn directory(store: &Store) -> Result<PathBuf, AppError> {
     Ok(root)
 }
 
-pub fn export(store: &Store, path: &Path) -> Result<(), AppError> {
+pub fn export(store: &Store, path: &Path, app_version: &str) -> Result<(), AppError> {
     let root = store.attachments_dir()?;
     let _files = lock_imports(&root)?;
     let path_text = path.to_str().ok_or(AppError::BackupFailed)?;
@@ -119,7 +131,7 @@ pub fn export(store: &Store, path: &Path) -> Result<(), AppError> {
     }
     let result = store.access(|db| {
         db.execute("VACUUM INTO ?1", [path_text]).map_err(failed)?;
-        write_archive(path, &root, ArchiveKind::Export).map(|_| ())
+        write_archive(path, &root, ArchiveKind::Export, app_version).map(|_| ())
     });
     if result.is_err() {
         let _ = fs::remove_file(path);
@@ -127,7 +139,12 @@ pub fn export(store: &Store, path: &Path) -> Result<(), AppError> {
     result
 }
 
-fn write_archive(path: &Path, root: &Path, kind: ArchiveKind) -> Result<u32, AppError> {
+fn write_archive(
+    path: &Path,
+    root: &Path,
+    kind: ArchiveKind,
+    app_version: &str,
+) -> Result<u32, AppError> {
     let mut archive = Connection::open(path).map_err(failed)?;
     archive
         .pragma_update(None, "foreign_keys", true)
@@ -140,8 +157,14 @@ fn write_archive(path: &Path, root: &Path, kind: ArchiveKind) -> Result<u32, App
          UPDATE sync_state SET cursor=NULL, applying=0 WHERE id=1;
          DELETE FROM sync_outbox; DELETE FROM sync_inbox; DELETE FROM sync_versions;
          UPDATE cloud_settings SET enabled=0, scope=NULL, last_sync=NULL, device=lower(hex(randomblob(16))) WHERE id=1;
-         CREATE TABLE archive_attachments (name TEXT NOT NULL UNIQUE, bytes BLOB NOT NULL) STRICT;",
+         CREATE TABLE archive_attachments (name TEXT NOT NULL UNIQUE, bytes BLOB NOT NULL) STRICT;
+         CREATE TABLE archive_metadata (id INTEGER PRIMARY KEY CHECK (id=1), created_at TEXT NOT NULL, app_version TEXT NOT NULL) STRICT;",
     ).map_err(failed)?;
+    tx.execute(
+        "INSERT INTO archive_metadata (id, created_at, app_version) VALUES (1, ?1, ?2)",
+        params![Timestamp::now().to_string(), app_version],
+    )
+    .map_err(failed)?;
     if matches!(kind, ArchiveKind::Recovery) {
         tx.execute_batch(
             "CREATE TABLE archive_missing_attachments (name TEXT PRIMARY KEY) STRICT;",
@@ -279,7 +302,7 @@ fn tables_for_version(version: u32) -> &'static [(&'static str, &'static str)] {
     }
 }
 
-fn open_archive(path: &Path) -> Result<Connection, AppError> {
+fn open_archive(path: &Path) -> Result<(Connection, u32), AppError> {
     let archive = Connection::open_with_flags(
         path,
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
@@ -320,7 +343,32 @@ fn open_archive(path: &Path) -> Result<Connection, AppError> {
     if clean != "ok" {
         return Err(AppError::BackupInvalid);
     }
-    Ok(archive)
+    Ok((archive, version))
+}
+
+fn archive_metadata(archive: &Connection) -> Result<Option<ArchiveMetadata>, AppError> {
+    let exists: bool = archive
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='archive_metadata' AND type='table')",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(invalid)?;
+    if !exists {
+        return Ok(None);
+    }
+    let (created_at, app_version): (String, String) = archive
+        .query_row(
+            "SELECT created_at, app_version FROM archive_metadata WHERE id=1",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .map_err(invalid)?;
+    let created_at = created_at.parse().map_err(invalid)?;
+    Ok(Some(ArchiveMetadata {
+        created_at,
+        app_version,
+    }))
 }
 
 pub fn stage(store: &Store, source: &Path) -> Result<Preview, AppError> {
@@ -333,25 +381,40 @@ pub fn stage(store: &Store, source: &Path) -> Result<Preview, AppError> {
             return Err(AppError::BackupInvalid);
         }
         file.sync_all().map_err(failed)?;
-        let archive = open_archive(&path)?;
+        let (archive, version) = open_archive(&path)?;
         let manifest = attachment_manifest(&archive)?;
-        let (projects, courses, grades, documents): (u32, u32, u32, u32) = archive
+        let attachments = u32::try_from(manifest.files.len()).map_err(invalid)?;
+        let metadata = archive_metadata(&archive)?;
+        let meetings = if version >= 12 {
+            archive
+                .query_row("SELECT count(*) FROM course_meetings", [], |row| row.get(0))
+                .map_err(invalid)?
+        } else {
+            0
+        };
+        archive
             .query_row(
                 "SELECT (SELECT count(*) FROM projects), (SELECT count(*) FROM courses),
+                    (SELECT count(*) FROM sessions), (SELECT count(*) FROM tasks),
                     (SELECT count(*) FROM grades), (SELECT count(*) FROM documents)",
                 [],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+                |row| {
+                    Ok(Preview {
+                        token,
+                        metadata,
+                        projects: row.get(0)?,
+                        courses: row.get(1)?,
+                        sessions: row.get(2)?,
+                        tasks: row.get(3)?,
+                        meetings,
+                        grades: row.get(4)?,
+                        documents: row.get(5)?,
+                        attachments,
+                        missing_attachments: manifest.missing,
+                    })
+                },
             )
-            .map_err(invalid)?;
-        Ok(Preview {
-            token,
-            projects,
-            courses,
-            grades,
-            documents,
-            attachments: u32::try_from(manifest.files.len()).map_err(invalid)?,
-            missing_attachments: manifest.missing,
-        })
+            .map_err(invalid)
     })();
     if result.is_err() {
         let _ = fs::remove_file(path);
@@ -371,9 +434,9 @@ pub fn discard(store: &Store, token: Uuid) -> Result<(), AppError> {
     }
 }
 
-pub fn restore(store: &Store, token: Uuid) -> Result<RestoreOutcome, AppError> {
+pub fn restore(store: &Store, token: Uuid, app_version: &str) -> Result<RestoreOutcome, AppError> {
     let path = staged_path(store, token)?;
-    let archive = open_archive(&path)?;
+    let (archive, _) = open_archive(&path)?;
     let manifest = attachment_manifest(&archive)?;
     // A recovery copy is made before the replacement and kept inside the app's data directory.
     let safety = directory(store)?.join(format!(
@@ -391,7 +454,7 @@ pub fn restore(store: &Store, token: Uuid) -> Result<RestoreOutcome, AppError> {
         )
         .map_err(failed)?;
         let missing_recovery_attachments =
-            match write_archive(&safety, &root, ArchiveKind::Recovery) {
+            match write_archive(&safety, &root, ArchiveKind::Recovery, app_version) {
                 Ok(missing) => missing,
                 Err(error) => {
                     let _ = fs::remove_file(&safety);
@@ -554,6 +617,8 @@ mod tests {
         },
     };
 
+    const TEST_VERSION: &str = "1.2.3";
+
     struct Temp(PathBuf);
 
     impl Temp {
@@ -629,6 +694,11 @@ mod tests {
                 let session = workspace::sessions(db)?.sessions[0].id.parse().unwrap();
                 workspace::assign(db, MemberKind::Project, project_id, Some(session))?;
                 workspace::assign(db, MemberKind::Course, course_id, Some(session))?;
+                db.execute(
+                    "INSERT INTO tasks (id, project_id, title, status) VALUES (?1, ?2, 'Révision', 'todo')",
+                    params![Uuid::new_v4().to_string(), project_id.to_string()],
+                )
+                .unwrap();
                 super::super::meetings::save(
                     db,
                     course_id,
@@ -675,7 +745,8 @@ mod tests {
         fs::write(&document_path, "Contenu préservé").unwrap();
         let doc = attachments::import(&source, project_id, &document_path).unwrap();
         let archive = temp.0.join("archive.synapsebackup");
-        export(&source, &archive).unwrap();
+        let before_export = Timestamp::now();
+        export(&source, &archive, TEST_VERSION).unwrap();
 
         let destination = temp.store("destination");
         let old_project = project(&destination, "Ancien projet");
@@ -689,7 +760,23 @@ mod tests {
             ),
             (1, 1, 1, 1)
         );
-        restore(&destination, preview.token).unwrap();
+        assert_eq!(
+            (preview.sessions, preview.tasks, preview.meetings),
+            (1, 1, 1)
+        );
+        let metadata = preview.metadata.unwrap();
+        assert_eq!(metadata.app_version, TEST_VERSION);
+        assert!(metadata.created_at >= before_export && metadata.created_at <= Timestamp::now());
+        let json = serde_json::to_value(&metadata).unwrap();
+        assert_eq!(
+            json["createdAt"]
+                .as_str()
+                .unwrap()
+                .parse::<Timestamp>()
+                .unwrap(),
+            metadata.created_at
+        );
+        restore(&destination, preview.token, TEST_VERSION).unwrap();
         destination
             .access(|db| {
                 assert!(get_project(db, old_project).is_err());
@@ -746,7 +833,7 @@ mod tests {
         let store = temp.store("workspace");
         let project_id = project(&store, "Projet conservé");
         let archive = temp.0.join("source.synapsebackup");
-        export(&store, &archive).unwrap();
+        export(&store, &archive, TEST_VERSION).unwrap();
         let bad = Connection::open(&archive).unwrap();
         bad.pragma_update(None, "foreign_keys", false).unwrap();
         bad.execute(
@@ -756,7 +843,7 @@ mod tests {
         .unwrap();
         drop(bad);
         let preview = stage(&store, &archive).unwrap();
-        assert!(restore(&store, preview.token).is_err());
+        assert!(restore(&store, preview.token, TEST_VERSION).is_err());
         assert_eq!(
             store.access(|db| get_project(db, project_id)).unwrap().name,
             "Projet conservé"
@@ -783,10 +870,16 @@ mod tests {
         )
         .unwrap();
         drop(db);
-        write_archive(&archive, &temp.0, ArchiveKind::Export).unwrap();
+        write_archive(&archive, &temp.0, ArchiveKind::Export, TEST_VERSION).unwrap();
+        Connection::open(&archive)
+            .unwrap()
+            .execute("DROP TABLE archive_metadata", [])
+            .unwrap();
         let destination = temp.store("destination");
         let preview = stage(&destination, &archive).unwrap();
-        restore(&destination, preview.token).unwrap();
+        assert!(preview.metadata.is_none());
+        assert_eq!(preview.meetings, 0);
+        restore(&destination, preview.token, TEST_VERSION).unwrap();
         assert_eq!(
             destination.access(|db| get_project(db, id)).unwrap().name,
             "Archives"
@@ -807,10 +900,10 @@ mod tests {
         )
         .unwrap();
         drop(db);
-        write_archive(&archive, &temp.0, ArchiveKind::Export).unwrap();
+        write_archive(&archive, &temp.0, ArchiveKind::Export, TEST_VERSION).unwrap();
         let destination = temp.store("destination");
         let preview = stage(&destination, &archive).unwrap();
-        restore(&destination, preview.token).unwrap();
+        restore(&destination, preview.token, TEST_VERSION).unwrap();
         let selection = destination
             .access(super::super::meetings::selection)
             .unwrap();
@@ -846,15 +939,16 @@ mod tests {
         let local = attachments::path_for_open(&store, project_id, document_id).unwrap();
 
         let archive = temp.0.join("complète.synapsebackup");
-        export(&store, &archive).unwrap();
+        export(&store, &archive, TEST_VERSION).unwrap();
         fs::remove_file(&local).unwrap();
         let incomplete = temp.0.join("incomplète.synapsebackup");
-        assert!(export(&store, &incomplete).is_err());
+        assert!(export(&store, &incomplete, TEST_VERSION).is_err());
         assert!(!incomplete.exists());
 
         let preview = stage(&store, &archive).unwrap();
         assert_eq!((preview.attachments, preview.missing_attachments), (2, 0));
-        let outcome = restore(&store, preview.token).unwrap();
+        let recovery_version = "2.0.0";
+        let outcome = restore(&store, preview.token, recovery_version).unwrap();
         assert_eq!(outcome.missing_recovery_attachments, 1);
         assert_eq!(fs::read_to_string(&local).unwrap(), "Fichier d’origine");
 
@@ -870,6 +964,7 @@ mod tests {
             .unwrap();
         let fresh = temp.store("recovered");
         let preview = stage(&fresh, &recovery).unwrap();
+        assert_eq!(preview.metadata.unwrap().app_version, recovery_version);
         assert_eq!(
             (
                 preview.documents,
@@ -878,7 +973,7 @@ mod tests {
             ),
             (2, 1, 1)
         );
-        restore(&fresh, preview.token).unwrap();
+        restore(&fresh, preview.token, TEST_VERSION).unwrap();
         assert!(
             fresh
                 .access(|db| super::super::documents::get(db, project_id, document_id))

@@ -562,7 +562,7 @@ pub async fn export_backup(app: AppHandle, registry: Registry<'_>) -> Result<boo
         let name = "Synapse.synapsebackup";
         let source = directory.join(name);
         let result = (|| {
-            backup::export(store, &source)?;
+            backup::export(store, &source, &app.package_info().version.to_string())?;
             export_file(&app, &source, name, "synapsebackup", "Sauvegarde Synapse")
         })();
         let _ = std::fs::remove_file(&source);
@@ -650,11 +650,12 @@ pub async fn discard_backup(registry: Registry<'_>, token: Uuid) -> Result<(), A
 
 #[tauri::command]
 pub async fn restore_backup(
+    app: AppHandle,
     registry: Registry<'_>,
     token: Uuid,
 ) -> Result<backup::RestoreOutcome, AppError> {
     with_store(registry, move |store| {
-        let outcome = backup::restore(store, token)?;
+        let outcome = backup::restore(store, token, &app.package_info().version.to_string())?;
         let _ = platform::reminders::refresh(store);
         Ok(outcome)
     })

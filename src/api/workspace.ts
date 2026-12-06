@@ -9,7 +9,10 @@ export type Session = { id: string; name: string; archived: boolean };
 export type Member = { id: string; name: string; sessionId: string | null; kind: "project" | "course" };
 type Sessions = { sessions: Session[]; members: Member[] };
 export type BackupPreview = {
-  token: string; projects: number; courses: number; grades: number; documents: number; attachments: number;
+  token: string;
+  metadata: { createdAt: string; appVersion: string } | null;
+  projects: number; courses: number; sessions: number; tasks: number; meetings: number;
+  grades: number; documents: number; attachments: number;
   missingAttachments: number;
 };
 type BackupRestoreOutcome = { missingRecoveryAttachments: number };
@@ -29,7 +32,9 @@ const isMember = (v: unknown): v is Member => isRecord(v) && string(v.id) && str
 const isSessions = (v: unknown): v is Sessions => isRecord(v) &&
   Array.isArray(v.sessions) && v.sessions.every(isSession) && Array.isArray(v.members) && v.members.every(isMember);
 const isPreview = (v: unknown): v is BackupPreview => isRecord(v) && string(v.token) &&
-  [v.projects, v.courses, v.grades, v.documents, v.attachments, v.missingAttachments].every(count);
+  (v.metadata === null || (isRecord(v.metadata) && string(v.metadata.appVersion) &&
+    typeof v.metadata.createdAt === "string" && Number.isFinite(Date.parse(v.metadata.createdAt)))) &&
+  [v.projects, v.courses, v.sessions, v.tasks, v.meetings, v.grades, v.documents, v.attachments, v.missingAttachments].every(count);
 
 export const workspace = {
   deadlines: () => call("workspace_deadlines", (v): v is Deadline[] => Array.isArray(v) && v.every(isDeadline)),

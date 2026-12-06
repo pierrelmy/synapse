@@ -33,3 +33,7 @@ Les versions macOS sont disponibles dans [GitHub Releases](https://github.com/pi
 ## Données et sauvegardes
 
 La base SQLite et les pièces jointes sont stockées dans `~/Library/Application Support/com.pierre.tauri-app/`. La page **Réglages → Sauvegardes** permet d’exporter ou de restaurer une archive `.nexusbackup`.
+
+## Licence
+
+Synapse peut être utilisé, modifié et partagé gratuitement pour un usage personnel. La revente et l’utilisation professionnelle sont interdites. [Voir la licence](LICENSE).

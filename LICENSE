@@ -1,0 +1,46 @@
+Licence Synapse — usage personnel
+
+© 2026 Pierre Lamey
+
+1. Périmètre
+
+Cette licence s’applique au code source, à la documentation et aux ressources
+originales de Synapse, ainsi qu’aux parties des versions compilées qui en
+dérivent, dans la mesure où Pierre Lamey en détient les droits. Les composants
+tiers restent soumis à leurs propres licences.
+
+2. Permissions
+
+Toute personne physique peut gratuitement télécharger, copier, installer,
+exécuter, compiler et modifier Synapse pour un usage personnel. L’usage
+personnel comprend les loisirs, les projets privés et les études à titre
+individuel, en dehors d’une activité professionnelle ou commerciale.
+
+La redistribution gratuite du code source ou de versions compilées, d’origine
+ou modifiées, est autorisée sous cette même licence pour les usages personnels
+qu’elle prévoit. Toute copie redistribuée doit conserver le présent texte et
+les mentions de droit d’auteur applicables. Toute version modifiée redistribuée
+doit être identifiée comme telle.
+
+3. Restrictions
+
+La vente, la revente et toute distribution contre paiement ou autre contrepartie
+sont interdites. Il est également interdit de proposer Synapse dans une offre
+payante ou de l’exploiter comme service commercial.
+
+L’usage professionnel est interdit, y compris lorsque Synapse est utilisé
+gratuitement dans le cadre d’un emploi, d’une activité indépendante, d’une
+prestation de services ou du fonctionnement interne d’une organisation.
+Tout usage dépassant les permissions prévues par cette licence exige
+l’autorisation écrite préalable du titulaire des droits.
+
+Les droits reconnus par la loi et les permissions accordées par les conditions
+de GitHub pour consulter ou créer un fork du dépôt public sur la plateforme
+sont préservés.
+
+4. Garantie et responsabilité
+
+Dans les limites permises par le droit applicable, Synapse est fourni en l’état,
+sans garantie expresse ou implicite. Le titulaire des droits décline toute
+responsabilité pour les dommages liés à son utilisation ou à l’impossibilité
+de l’utiliser, dans les limites permises par ce même droit.

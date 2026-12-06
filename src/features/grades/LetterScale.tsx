@@ -43,19 +43,15 @@ export function LetterScale({ course, letters }: { course: string; letters: Lett
         setError(""); setEditing(true);
       }}>{letters.length ? "Modifier le barème" : "Définir un barème"}</button>}
     </div>
-    {letters.length > 0 && <div className="letter-scale-scroll" role="region" aria-label="Plages de résultats en pourcentage" tabIndex={0}>
-      <table className="letter-scale-table" style={{ minWidth: `${letters.length * 84}px` }}>
-        <thead>
-          <tr>{letters.map(({ label }) => <th scope="col" key={label}>{label}</th>)}</tr>
-        </thead>
-        <tbody>
-          <tr>{letters.map(({ label, threshold }, index) => {
-            const max = index === 0 ? fullPercent : letters[index - 1].threshold - 1;
-            return <td key={label}>{formatRange(threshold, max)}</td>;
-          })}</tr>
-        </tbody>
-      </table>
-    </div>}
+    {letters.length > 0 && <dl className="letter-scale-grid" aria-label="Plages de résultats en pourcentage">
+      {letters.map(({ label, threshold }, index) => {
+        const max = index === 0 ? fullPercent : letters[index - 1].threshold - 1;
+        return <div key={label}>
+          <dt>{label}</dt>
+          <dd>{formatRange(threshold, max)}</dd>
+        </div>;
+      })}
+    </dl>}
     {editing && <form onSubmit={async (event) => {
       event.preventDefault();
       setError("");

@@ -11,12 +11,15 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .register_asynchronous_uri_scheme_protocol("nexus-media", |context, request, responder| {
-            let store = Arc::clone(context.app_handle().state::<Arc<storage::Store>>().inner());
-            tauri::async_runtime::spawn_blocking(move || {
-                responder.respond(platform::preview::media(&store, request))
-            });
-        })
+        .register_asynchronous_uri_scheme_protocol(
+            "synapse-media",
+            |context, request, responder| {
+                let store = Arc::clone(context.app_handle().state::<Arc<storage::Store>>().inner());
+                tauri::async_runtime::spawn_blocking(move || {
+                    responder.respond(platform::preview::media(&store, request))
+                });
+            },
+        )
         .setup(|app| {
             #[cfg(target_os = "macos")]
             {

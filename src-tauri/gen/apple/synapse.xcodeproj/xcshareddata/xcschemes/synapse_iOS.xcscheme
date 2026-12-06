@@ -17,9 +17,9 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "067C19C8047A2326EE93616E"
-               BuildableName = "tauri-app_iOS.app"
-               BlueprintName = "tauri-app_iOS"
-               ReferencedContainer = "container:tauri-app.xcodeproj">
+               BuildableName = "synapse_iOS.app"
+               BlueprintName = "synapse_iOS"
+               ReferencedContainer = "container:synapse.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -34,9 +34,9 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "067C19C8047A2326EE93616E"
-            BuildableName = "tauri-app_iOS.app"
-            BlueprintName = "tauri-app_iOS"
-            ReferencedContainer = "container:tauri-app.xcodeproj">
+            BuildableName = "synapse_iOS.app"
+            BlueprintName = "synapse_iOS"
+            ReferencedContainer = "container:synapse.xcodeproj">
          </BuildableReference>
       </MacroExpansion>
       <Testables>
@@ -71,9 +71,9 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "067C19C8047A2326EE93616E"
-            BuildableName = "tauri-app_iOS.app"
-            BlueprintName = "tauri-app_iOS"
-            ReferencedContainer = "container:tauri-app.xcodeproj">
+            BuildableName = "synapse_iOS.app"
+            BlueprintName = "synapse_iOS"
+            ReferencedContainer = "container:synapse.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
       <CommandLineArguments>
@@ -102,9 +102,9 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "067C19C8047A2326EE93616E"
-            BuildableName = "tauri-app_iOS.app"
-            BlueprintName = "tauri-app_iOS"
-            ReferencedContainer = "container:tauri-app.xcodeproj">
+            BuildableName = "synapse_iOS.app"
+            BlueprintName = "synapse_iOS"
+            ReferencedContainer = "container:synapse.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
       <CommandLineArguments>

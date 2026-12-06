@@ -9,7 +9,7 @@ export function extensionOf(name: string) {
 
 export function attachmentSource(projectId: string, id: string) {
   return {
-    mediaUrl: `nexus-media://localhost/${encodeURIComponent(projectId)}/${encodeURIComponent(id)}`,
+    mediaUrl: `synapse-media://localhost/${encodeURIComponent(projectId)}/${encodeURIComponent(id)}`,
     size: () => documents.size(projectId, id),
     async read(offset: number, length: number, signal: AbortSignal) {
       signal.throwIfAborted();

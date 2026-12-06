@@ -239,9 +239,9 @@ mod tests {
 
     #[test]
     fn stores_independent_copies_and_recovers_only_pending_imports() {
-        let root = std::env::temp_dir().join(format!("nexus-attachments-{}", Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("synapse-attachments-{}", Uuid::new_v4()));
         fs::create_dir_all(&root).unwrap();
-        let store = Store::new(root.join("nexus.sqlite3"));
+        let store = Store::new(root.join("synapse.sqlite3"));
         let project = store
             .access(|connection| {
                 storage::create_project(

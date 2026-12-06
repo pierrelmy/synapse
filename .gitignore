@@ -41,6 +41,7 @@ node_modules/
 /attachments/
 /backups/
 *.nexusbackup
+*.synapsebackup
 *.sqlite
 *.sqlite-*
 *.sqlite3

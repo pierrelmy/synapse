@@ -275,7 +275,7 @@ pub fn stage(store: &Store, source: &Path) -> Result<Preview, AppError> {
 }
 
 fn staged_path(store: &Store, token: Uuid) -> Result<PathBuf, AppError> {
-    Ok(directory(store)?.join(format!("preview-{token}.nexusbackup")))
+    Ok(directory(store)?.join(format!("preview-{token}.synapsebackup")))
 }
 
 pub fn discard(store: &Store, token: Uuid) -> Result<(), AppError> {
@@ -290,8 +290,10 @@ pub fn restore(store: &Store, token: Uuid) -> Result<(), AppError> {
     let path = staged_path(store, token)?;
     let archive = open_archive(&path)?;
     // A recovery copy is made before the replacement and kept inside the app's data directory.
-    let safety =
-        directory(store)?.join(format!("avant-restauration-{}.nexusbackup", Uuid::new_v4()));
+    let safety = directory(store)?.join(format!(
+        "avant-restauration-{}.synapsebackup",
+        Uuid::new_v4()
+    ));
     let _cloud_gate = super::cloud::GATE.lock().map_err(failed)?;
     let root = store.attachments_dir()?;
     let _files = lock_imports(&root)?;
@@ -459,12 +461,12 @@ mod tests {
 
     impl Temp {
         fn new() -> Self {
-            let path = std::env::temp_dir().join(format!("nexus-backup-{}", Uuid::new_v4()));
+            let path = std::env::temp_dir().join(format!("synapse-backup-{}", Uuid::new_v4()));
             fs::create_dir(&path).unwrap();
             Self(path)
         }
         fn store(&self, folder: &str) -> Store {
-            Store::new(self.0.join(folder).join("nexus.sqlite3"))
+            Store::new(self.0.join(folder).join("synapse.sqlite3"))
         }
     }
 
@@ -567,7 +569,7 @@ mod tests {
         let document_path = temp.0.join("Notes.txt");
         fs::write(&document_path, "Contenu préservé").unwrap();
         let doc = attachments::import(&source, project_id, &document_path).unwrap();
-        let archive = temp.0.join("archive.nexusbackup");
+        let archive = temp.0.join("archive.synapsebackup");
         export(&source, &archive).unwrap();
 
         let destination = temp.store("destination");
@@ -634,7 +636,7 @@ mod tests {
         let temp = Temp::new();
         let store = temp.store("workspace");
         let project_id = project(&store, "Projet conservé");
-        let archive = temp.0.join("source.nexusbackup");
+        let archive = temp.0.join("source.synapsebackup");
         export(&store, &archive).unwrap();
         let bad = Connection::open(&archive).unwrap();
         bad.pragma_update(None, "foreign_keys", false).unwrap();
@@ -650,7 +652,7 @@ mod tests {
             store.access(|db| get_project(db, project_id)).unwrap().name,
             "Projet conservé"
         );
-        let bogus = temp.0.join("invalid.nexusbackup");
+        let bogus = temp.0.join("invalid.synapsebackup");
         fs::write(&bogus, b"invalide").unwrap();
         assert!(matches!(
             stage(&store, &bogus),

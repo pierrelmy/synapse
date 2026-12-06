@@ -18,8 +18,8 @@ export function useRegistryRead<T>(read: () => Promise<T>) {
       );
     }
     load();
-    window.addEventListener("nexus-data-changed", load);
-    return () => { active = false; window.removeEventListener("nexus-data-changed", load); };
+    window.addEventListener("synapse-data-changed", load);
+    return () => { active = false; window.removeEventListener("synapse-data-changed", load); };
   }, [read, attempt]);
 
   function retry() {

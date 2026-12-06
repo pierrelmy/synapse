@@ -33,7 +33,7 @@ export function MarkdownCodeBlock({ node, ...props }: ComponentPropsWithoutRef<"
 type DiagramResult = { url: string; alt: string; width?: number };
 
 function MermaidDiagram({ source }: { source: string }) {
-  const id = `nexus-mermaid-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const id = `synapse-mermaid-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const [result, setResult] = useState<DiagramResult | "error">();
 
   useEffect(() => {

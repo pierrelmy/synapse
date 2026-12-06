@@ -105,11 +105,11 @@ mod tests {
 
     #[test]
     fn serves_a_partial_copy_only_from_the_owning_project() {
-        let root = std::env::temp_dir().join(format!("nexus-media-{}", Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("synapse-media-{}", Uuid::new_v4()));
         std::fs::create_dir_all(&root).unwrap();
         let source = root.join("exemple.mp4");
         std::fs::write(&source, b"0123456789").unwrap();
-        let store = Store::new(root.join("nexus.sqlite3"));
+        let store = Store::new(root.join("synapse.sqlite3"));
         let project = store
             .access(|connection| {
                 crate::storage::create_project(

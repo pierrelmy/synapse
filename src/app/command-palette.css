@@ -20,18 +20,18 @@
   padding-inline: 8px 40px;
 }
 .command-palette #command-palette-search-input::placeholder { color: var(--muted); }
-.command-palette .nexus-command-item { min-height: 40px; color: var(--text); }
+.command-palette .synapse-command-item { min-height: 40px; color: var(--text); }
 /* react-cmdk colors this label according to the system theme. */
-.command-palette .nexus-command-item .truncate { color: inherit; }
-.command-palette .nexus-command-item svg { flex: none; color: var(--muted); }
-.command-palette .nexus-command-selected,
-.command-palette .nexus-command-item:hover,
-.command-palette .nexus-command-item:focus-visible { background: var(--accent-wash); }
-.command-palette .nexus-command-feedback { padding: 7px 12px; color: var(--muted); }
+.command-palette .synapse-command-item .truncate { color: inherit; }
+.command-palette .synapse-command-item svg { flex: none; color: var(--muted); }
+.command-palette .synapse-command-selected,
+.command-palette .synapse-command-item:hover,
+.command-palette .synapse-command-item:focus-visible { background: var(--accent-wash); }
+.command-palette .synapse-command-feedback { padding: 7px 12px; color: var(--muted); }
 .command-palette .command-hit { display: grid; min-width: 0; overflow-wrap: anywhere; text-align: start; }
 .command-palette .command-hit small { color: var(--muted); font-size: 12px; }
 
-.command-palette .nexus-command-labels {
+.command-palette .synapse-command-labels {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -49,7 +49,7 @@
 }
 @media (pointer: coarse) {
   .command-palette #command-palette-search-input { font-size: 16px; }
-  .command-palette .nexus-command-item { min-height: 44px; }
+  .command-palette .synapse-command-item { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .command-palette .command-palette-content * { transition-duration: 0s !important; }

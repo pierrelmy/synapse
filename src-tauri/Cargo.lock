@@ -3618,6 +3618,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "synapse"
+version = "0.1.0"
+dependencies = [
+ "jiff 0.2.46",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "swift-rs",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-opener",
+ "tauri-plugin-process",
+ "tauri-plugin-updater",
+ "time",
+ "url",
+ "uuid",
+ "zip 4.6.1",
+]
+
+[[package]]
 name = "sync_wrapper"
 version = "1.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3802,27 +3823,6 @@ dependencies = [
  "webview2-com",
  "window-vibrancy",
  "windows",
-]
-
-[[package]]
-name = "tauri-app"
-version = "0.1.0"
-dependencies = [
- "jiff 0.2.46",
- "rusqlite",
- "serde",
- "serde_json",
- "swift-rs",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-opener",
- "tauri-plugin-process",
- "tauri-plugin-updater",
- "time",
- "url",
- "uuid",
- "zip 4.6.1",
 ]
 
 [[package]]

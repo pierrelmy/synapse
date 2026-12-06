@@ -227,7 +227,7 @@ mod tests {
 
     #[test]
     fn registry_and_preferences_survive_reopening() {
-        let path = std::env::temp_dir().join(format!("nexus-test-{}.sqlite3", Uuid::new_v4()));
+        let path = std::env::temp_dir().join(format!("synapse-test-{}.sqlite3", Uuid::new_v4()));
         let mut connection = Connection::open(&path).unwrap();
         initialize(&mut connection).unwrap();
         assert!(list_projects(&connection).unwrap().is_empty());

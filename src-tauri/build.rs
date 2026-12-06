@@ -70,7 +70,7 @@ fn main() {
             "export_workspace_report",
         ]),
     ))
-    .expect("error while generating Nexus capabilities");
+    .expect("error while generating Synapse capabilities");
 }
 
 #[cfg(target_os = "macos")]
@@ -122,23 +122,23 @@ fn link_cloudkit_bridge() {
             "-emit-library",
             "-static",
             "-module-name",
-            "NexusCloudKit",
+            "SynapseCloudKit",
         ])
         .args(["-O", "-o"])
-        .arg(output.join("libNexusCloudKit.a"))
+        .arg(output.join("libSynapseCloudKit.a"))
         .args(SOURCES)
         .status()
         .expect("Xcode must provide the Swift compiler");
     assert!(
         result.success(),
-        "Swift could not compile the Nexus CloudKit bridge"
+        "Swift could not compile the Synapse CloudKit bridge"
     );
 
     swift_rs::SwiftLinker::new(MACOS_MIN)
         .with_ios(IOS_MIN)
         .link();
     println!("cargo:rustc-link-search=native={}", output.display());
-    println!("cargo:rustc-link-lib=static=NexusCloudKit");
+    println!("cargo:rustc-link-lib=static=SynapseCloudKit");
     println!("cargo:rustc-link-lib=framework=CloudKit");
     println!("cargo:rustc-link-lib=framework=UserNotifications");
     println!("cargo:rustc-link-lib=framework=QuickLook");

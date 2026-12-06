@@ -42,7 +42,7 @@ export function ICloudStatus({ state, sync }: ReturnType<typeof useCloudSync>) {
       setConfirmation(false);
       await cache.invalidateQueries({ queryKey: cloudKey });
       if (refreshData) {
-        window.dispatchEvent(new Event("nexus-data-changed"));
+        window.dispatchEvent(new Event("synapse-data-changed"));
         await cache.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] !== "cloud-tick" });
       }
     } catch (error) { setError(errorMessage(error)); } finally { setBusy(false); }

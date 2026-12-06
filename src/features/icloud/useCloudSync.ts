@@ -44,7 +44,7 @@ export function useCloudSync() {
       const snapshot = await cloud.tick();
       cache.setQueryData(cloudKey, snapshot);
       if (snapshot.received) {
-        window.dispatchEvent(new Event("nexus-data-changed"));
+        window.dispatchEvent(new Event("synapse-data-changed"));
         await cache.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] !== tickKey[0] && queryKey[0] !== cloudKey[0] });
       }
       return snapshot;

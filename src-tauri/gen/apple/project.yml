@@ -1,4 +1,4 @@
-name: tauri-app
+name: synapse
 options:
   bundleIdPrefix: com.pierre.tauri-app
   deploymentTarget:
@@ -24,7 +24,7 @@ targetTemplates:
     settings:
       groups: [app]
 targets:
-  tauri-app_iOS:
+  synapse_iOS:
     type: application
     platform: iOS
     sources:
@@ -39,13 +39,13 @@ targets:
       # via LIBRARY_SEARCH_PATHS, never bundled as resources.
       - path: Externals
         excludes: ["**/*.a"]
-      - path: tauri-app_iOS
+      - path: synapse_iOS
       - path: assets
         buildPhase: resources
         type: folder
       - path: LaunchScreen.storyboard
     info:
-      path: tauri-app_iOS/Info.plist
+      path: synapse_iOS/Info.plist
       properties:
         LSRequiresIPhoneOS: true
         UILaunchStoryboardName: LaunchScreen
@@ -62,7 +62,7 @@ targets:
         CFBundleShortVersionString: 0.1.0
         CFBundleVersion: "0.1.0"
     entitlements:
-      path: tauri-app_iOS/tauri-app_iOS.entitlements
+      path: synapse_iOS/synapse_iOS.entitlements
     scheme:
       environmentVariables:
         RUST_BACKTRACE: full

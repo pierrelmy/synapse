@@ -32,7 +32,7 @@ Les versions macOS sont disponibles dans [GitHub Releases](https://github.com/pi
 
 ## Données et sauvegardes
 
-La base SQLite et les pièces jointes sont stockées dans `~/Library/Application Support/com.pierre.tauri-app/`. La page **Réglages → Sauvegardes** permet d’exporter ou de restaurer une archive `.nexusbackup`.
+La base SQLite et les pièces jointes restent dans `~/Library/Application Support/com.pierre.tauri-app/` pour les installations existantes. La page **Réglages → Sauvegardes** exporte les nouvelles archives au format `.synapsebackup` et restaure aussi les archives `.nexusbackup`.
 
 ## Licence
 

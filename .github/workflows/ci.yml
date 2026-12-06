@@ -108,7 +108,7 @@ jobs:
         id: prune-release-cache
         if: always() && steps.release-cache.outcome == 'success' && steps.release-cache.outputs.cache-hit != 'true' && hashFiles('release-out/version.txt') != ''
         continue-on-error: true
-        run: cargo clean --locked --manifest-path src-tauri/Cargo.toml --package tauri-app --release --target aarch64-apple-darwin
+        run: cargo clean --locked --manifest-path src-tauri/Cargo.toml --package synapse --release --target aarch64-apple-darwin
       - name: Enregistrer le cache Rust du paquet macOS
         if: always() && steps.prune-release-cache.outcome == 'success'
         continue-on-error: true

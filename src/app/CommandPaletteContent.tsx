@@ -54,7 +54,7 @@ export default function CommandPaletteContent({ open, onChangeOpen, commands }: 
   function itemProps(index: number, path: string) {
     return {
       index,
-      className: index === current ? "nexus-command-item nexus-command-selected" : "nexus-command-item",
+      className: index === current ? "synapse-command-item synapse-command-selected" : "synapse-command-item",
       showType: false,
       type: "button" as const,
       onFocus: () => setSelected(index),
@@ -70,7 +70,7 @@ export default function CommandPaletteContent({ open, onChangeOpen, commands }: 
       onChangeSearch={(value) => { setQuery(value.slice(0, 100)); setSelected(0); }}
       selected={current} onChangeSelected={setSelected}
       placeholder="Page, projet, cours, évaluation…" page="root"
-      footer={<div className="nexus-command-labels">
+      footer={<div className="synapse-command-labels">
         <DialogTitle>Recherche globale</DialogTitle>
         <label htmlFor="command-palette-search-input">Rechercher dans Synapse</label>
       </div>}>
@@ -87,10 +87,10 @@ export default function CommandPaletteContent({ open, onChangeOpen, commands }: 
             <ReactCmdk.ListItem key={path} icon={Icon} {...itemProps(hits.length + index, path)}>{label}</ReactCmdk.ListItem>
           ))}
         </ReactCmdk.List>}
-        {searching && <p className="nexus-command-feedback" role="status">Recherche…</p>}
+        {searching && <p className="synapse-command-feedback" role="status">Recherche…</p>}
         {!searching && needle === term && remote.isError ? (
-          <p className="nexus-command-feedback" role="alert">{errorMessage(remote.error)}</p>
-        ) : !searching && count === 0 && <p className="nexus-command-feedback" role="status">Aucun résultat.</p>}
+          <p className="synapse-command-feedback" role="alert">{errorMessage(remote.error)}</p>
+        ) : !searching && count === 0 && <p className="synapse-command-feedback" role="status">Aucun résultat.</p>}
       </ReactCmdk.Page>
     </ReactCmdk>
   );

@@ -10,7 +10,7 @@ struct Device(PathBuf);
 
 impl Device {
     fn new() -> Self {
-        Self(std::env::temp_dir().join(format!("nexus-sync-{}.sqlite3", Uuid::new_v4())))
+        Self(std::env::temp_dir().join(format!("synapse-sync-{}.sqlite3", Uuid::new_v4())))
     }
 
     fn open(&self) -> Connection {
@@ -30,7 +30,7 @@ fn project_input(name: &str) -> ProjectInput {
     ProjectInput {
         name: name.into(),
         description: "Projet de session".into(),
-        repository_url: Some("https://gitlab.com/nexus/session".into()),
+        repository_url: Some("https://gitlab.com/synapse/session".into()),
         accent: Some(Accent::Jade),
     }
 }

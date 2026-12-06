@@ -56,7 +56,7 @@ export function Backups() {
               await workspace.restoreBackup(preview.token);
               setPreview(null);
               setStatus("Sauvegarde restaurée.");
-              window.dispatchEvent(new Event("nexus-data-changed"));
+              window.dispatchEvent(new Event("synapse-data-changed"));
               await cache.invalidateQueries();
             })}>Restaurer</button>
         </div>

@@ -96,7 +96,9 @@ private func reminders(_ request: Request) async throws -> Response {
         }
         return Response()
     }
-    let pending = await center.pendingNotificationRequests().filter { $0.identifier.hasPrefix("nexus-reminder-") }
+    let pending = await center.pendingNotificationRequests().filter {
+        $0.identifier.hasPrefix("synapse-reminder-") || $0.identifier.hasPrefix("nexus-reminder-")
+    }
     if desired.isEmpty {
         center.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier))
         return Response(scheduled: 0)
@@ -120,7 +122,7 @@ private func reminders(_ request: Request) async throws -> Response {
         var dateComponents = reminderCalendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
         if reminder.timestamp != nil { dateComponents.timeZone = reminderCalendar.timeZone }
         let trigger = UNCalendarNotificationTrigger(dateMatching: dateComponents, repeats: false)
-        return (date, UNNotificationRequest(identifier: "nexus-reminder-\(reminder.id)", content: content, trigger: trigger))
+        return (date, UNNotificationRequest(identifier: "synapse-reminder-\(reminder.id)", content: content, trigger: trigger))
     }.sorted { ($0.0, $0.1.identifier) < ($1.0, $1.1.identifier) }.prefix(60).map { $0.1 }
     let wanted = Set(requests.map(\.identifier))
     center.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier).filter { !wanted.contains($0) })
@@ -138,7 +140,7 @@ private func reminders(_ request: Request) async throws -> Response {
 
 private func cloud(_ request: Request) async throws -> Response {
     guard let containerID = configuredContainer(),
-          let environment = Bundle.main.object(forInfoDictionaryKey: "NexusCloudKitEnvironment") as? String,
+          let environment = cloudKitSetting("Environment"),
           environment == "Development" || environment == "Production"
     else { throw ServiceError.unconfigured }
     let container = CKContainer(identifier: containerID)
@@ -170,7 +172,7 @@ private func cloud(_ request: Request) async throws -> Response {
                       let version = record.recordChangeTag else { throw ServiceError.invalid }
                 return CloudChange(record: bodyJSON, version: version, revision: record["revision"] as? String, device: record["device"] as? String)
             }
-            // Nexus represents a deletion as a versioned record so it can be replayed.
+            // Synapse represents a deletion as a versioned record so it can be replayed.
             guard result.deletions.isEmpty else { throw ServiceError.cursorExpired }
             guard try await container.userRecordID().recordName == user.recordName else { throw ServiceError.accountChanged }
             let bytes = try NSKeyedArchiver.archivedData(withRootObject: result.changeToken, requiringSecureCoding: true)
@@ -209,8 +211,8 @@ private func cloud(_ request: Request) async throws -> Response {
     }
 }
 
-@_cdecl("nexus_service")
-public func nexusService(_ input: UnsafePointer<CChar>) -> UnsafeMutablePointer<CChar>? {
+@_cdecl("synapse_service")
+public func synapseService(_ input: UnsafePointer<CChar>) -> UnsafeMutablePointer<CChar>? {
     guard let request = try? JSONDecoder().decode(Request.self, from: Data(String(cString: input).utf8))
     else { return strdup("{\"error\":\"invalid\"}") }
     let result = OSAllocatedUnfairLock(initialState: Response(error: "temporary"))
@@ -267,8 +269,8 @@ public func nexusService(_ input: UnsafePointer<CChar>) -> UnsafeMutablePointer<
     return strdup(String(decoding: data, as: UTF8.self))
 }
 
-@_cdecl("nexus_free_service_response")
-public func nexusFreeServiceResponse(_ value: UnsafeMutablePointer<CChar>) {
+@_cdecl("synapse_free_service_response")
+public func synapseFreeServiceResponse(_ value: UnsafeMutablePointer<CChar>) {
     free(value)
 }
 

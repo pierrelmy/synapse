@@ -8,7 +8,7 @@ import Security
 #endif
 
 // These values are part of the C ABI consumed by platform/cloudkit.rs.
-private enum NexusAccountStatus: Int32, Sendable {
+private enum SynapseAccountStatus: Int32, Sendable {
     case notConfigured = 0
     case available = 1
     case noAccount = 2
@@ -17,8 +17,14 @@ private enum NexusAccountStatus: Int32, Sendable {
     case unknown = 5
 }
 
+func cloudKitSetting(_ suffix: String) -> String? {
+    let current = Bundle.main.object(forInfoDictionaryKey: "SynapseCloudKit\(suffix)") as? String
+    // Existing signed builds may still supply the original Info.plist keys.
+    return current ?? Bundle.main.object(forInfoDictionaryKey: "NexusCloudKit\(suffix)") as? String
+}
+
 func configuredContainer() -> String? {
-    guard let identifier = Bundle.main.object(forInfoDictionaryKey: "NexusCloudKitContainer") as? String,
+    guard let identifier = cloudKitSetting("Container"),
           identifier.hasPrefix("iCloud."),
           identifier.count > "iCloud.".count
     else {
@@ -43,19 +49,19 @@ func configuredContainer() -> String? {
     return identifier
 }
 
-@_cdecl("nexus_cloudkit_account_status")
-public func nexusCloudKitAccountStatus() -> Int32 {
+@_cdecl("synapse_cloudkit_account_status")
+public func synapseCloudKitAccountStatus() -> Int32 {
     guard let identifier = configuredContainer() else {
-        return NexusAccountStatus.notConfigured.rawValue
+        return SynapseAccountStatus.notConfigured.rawValue
     }
 
     // Rust invokes this on a blocking worker. CloudKit can call back after the
     // deadline, so the closure owns its result and never references Rust memory.
-    let result = OSAllocatedUnfairLock(initialState: NexusAccountStatus.unknown)
+    let result = OSAllocatedUnfairLock(initialState: SynapseAccountStatus.unknown)
     let completed = DispatchSemaphore(value: 0)
 
     CKContainer(identifier: identifier).accountStatus { status, error in
-        let mapped: NexusAccountStatus
+        let mapped: SynapseAccountStatus
         if let cloudError = error as? CKError {
             switch cloudError.code {
             case .missingEntitlement, .badContainer:
@@ -84,7 +90,7 @@ public func nexusCloudKitAccountStatus() -> Int32 {
     }
 
     guard completed.wait(timeout: .now() + .seconds(8)) == .success else {
-        return NexusAccountStatus.temporarilyUnavailable.rawValue
+        return SynapseAccountStatus.temporarilyUnavailable.rawValue
     }
     return result.withLock { $0.rawValue }
 }

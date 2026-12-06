@@ -8,7 +8,7 @@ import "./organizer.css";
 
 type Undo = { message: string; run: () => Promise<void> };
 export function announceUndo(message: string, run: () => Promise<void>) {
-  window.dispatchEvent(new CustomEvent<Undo>("nexus-undo", { detail: { message, run } }));
+  window.dispatchEvent(new CustomEvent<Undo>("synapse-undo", { detail: { message, run } }));
 }
 
 export function UndoNotice() {
@@ -20,8 +20,8 @@ export function UndoNotice() {
       setEntry((event as CustomEvent<Undo>).detail);
       setError("");
     }
-    window.addEventListener("nexus-undo", receive);
-    return () => window.removeEventListener("nexus-undo", receive);
+    window.addEventListener("synapse-undo", receive);
+    return () => window.removeEventListener("synapse-undo", receive);
   }, []);
   if (!entry) return null;
   return <div className="undo-notice">
@@ -40,7 +40,7 @@ export function UndoNotice() {
 export function useRegistryRefresh() {
   const cache = useQueryClient();
   return async () => {
-    window.dispatchEvent(new Event("nexus-data-changed"));
+    window.dispatchEvent(new Event("synapse-data-changed"));
     await cache.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] !== "cloud-tick" });
   };
 }

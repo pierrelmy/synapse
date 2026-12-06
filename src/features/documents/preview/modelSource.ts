@@ -6,7 +6,7 @@ import { STLLoader } from "three/addons/loaders/STLLoader.js";
 import { readArchive } from "./archive";
 import { extensionOf, PreviewError } from "./source";
 
-const origin = "https://nexus-model.invalid/";
+const origin = "https://synapse-model.invalid/";
 const formats = /\.(?:gltf|glb|obj|stl)$/i;
 const resourceTypes: Record<string, string> = {
   png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp",

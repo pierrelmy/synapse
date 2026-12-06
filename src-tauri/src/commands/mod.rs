@@ -559,16 +559,11 @@ pub async fn export_backup(app: AppHandle, registry: Registry<'_>) -> Result<boo
     with_store(registry, move |store| {
         let directory = backup::directory(store)?.join(Uuid::new_v4().to_string());
         std::fs::create_dir(&directory).map_err(|_| AppError::BackupFailed)?;
-        let source = directory.join("Synapse.nexusbackup");
+        let name = "Synapse.synapsebackup";
+        let source = directory.join(name);
         let result = (|| {
             backup::export(store, &source)?;
-            export_file(
-                &app,
-                &source,
-                "Synapse.nexusbackup",
-                "nexusbackup",
-                "Sauvegarde Synapse",
-            )
+            export_file(&app, &source, name, "synapsebackup", "Sauvegarde Synapse")
         })();
         let _ = std::fs::remove_file(&source);
         let _ = std::fs::remove_dir(&directory);

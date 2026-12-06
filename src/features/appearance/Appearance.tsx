@@ -1,3 +1,4 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Monitor, Moon, Sun } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { dateFormats, defaultDateTime, errorMessage, isPreferences, registry, type DateTimePreferences, type Preferences } from "../../api/registry";
@@ -18,6 +19,7 @@ const accents = [
 ] as const;
 
 const preferenceKey = "nexus.appearance";
+const appearanceKey = ["appearance-preferences"];
 const defaults: Preferences = { theme: "system", accent: "iris" };
 
 function readLegacyPreferences(): Preferences | null {
@@ -38,62 +40,51 @@ function clearLegacyPreferences() {
 }
 
 export function useAppearance() {
-  const [preferences, setPreferences] = useState(() => readLegacyPreferences() ?? defaults);
-  const [pending, setPending] = useState(true);
-  const [error, setError] = useState("");
-  const saving = useRef(false);
+  const cache = useQueryClient();
+  const [initialPreferences] = useState(() => readLegacyPreferences() ?? defaults);
+  const initialized = useRef(false);
+  const saved = useQuery({
+    queryKey: appearanceKey,
+    networkMode: "always",
+    retry: false,
+    staleTime: Infinity,
+    queryFn: async () => {
+      const stored = await registry.preferences();
+      if (initialized.current) return stored ?? defaults;
 
-  useEffect(() => {
-    let active = true;
-    async function loadPreferences() {
-      try {
-        const saved = await registry.preferences();
-        if (!active) return;
-        const legacy = readLegacyPreferences();
-        const next = saved ?? (legacy ? await registry.savePreferences(legacy) : defaults);
-        if (active) {
-          setPreferences(next);
-          clearLegacyPreferences();
-        }
-      } catch (failure) {
-        if (active) setError(errorMessage(failure));
-      } finally {
-        if (active) setPending(false);
-      }
-    }
-    void loadPreferences();
-    return () => { active = false; };
-  }, []);
+      const legacy = stored === null ? readLegacyPreferences() : null;
+      const preferences = legacy ? await registry.savePreferences(legacy) : stored ?? defaults;
+      initialized.current = true;
+      clearLegacyPreferences();
+      return preferences;
+    },
+  });
+  const update = useMutation({
+    mutationFn: registry.savePreferences,
+    networkMode: "always",
+    onSuccess: () => cache.invalidateQueries({ queryKey: appearanceKey }),
+  });
+  const preferences = saved.data ?? initialPreferences;
+  const pending = saved.isFetching || update.isPending;
+  const failure = saved.error ?? update.error;
 
   useEffect(() => {
     document.documentElement.dataset.theme = preferences.theme;
     document.documentElement.dataset.accent = preferences.accent;
   }, [preferences]);
 
-  async function save(next: Preferences) {
-    if (pending || saving.current) return;
-    saving.current = true;
-    setError("");
-    setPending(true);
-    try {
-      setPreferences(await registry.savePreferences(next));
-      clearLegacyPreferences();
-    } catch (failure) {
-      setError(errorMessage(failure));
-    } finally {
-      saving.current = false;
-      setPending(false);
-    }
+  function save(next: Preferences) {
+    if (!pending) update.mutate(next);
   }
 
   return {
     ...preferences,
     dateTime: preferences.dateTime ?? defaultDateTime,
     pending,
-    error,
-    setTheme: (theme: Preferences["theme"]) => void save({ ...preferences, theme }),
-    setAccent: (accent: Preferences["accent"]) => void save({ ...preferences, accent }),
-    setDateTime: (dateTime: DateTimePreferences) => void save({ ...preferences, dateTime }),
+    error: failure ? errorMessage(failure) : "",
+    setTheme: (theme: Preferences["theme"]) => save({ ...preferences, theme }),
+    setAccent: (accent: Preferences["accent"]) => save({ ...preferences, accent }),
+    setDateTime: (dateTime: DateTimePreferences) => save({ ...preferences, dateTime }),
   };
 }
 

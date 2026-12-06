@@ -80,6 +80,45 @@ pub struct GradeLink {
     pub title: String,
 }
 
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AssessmentKind {
+    Exam,
+    Submission,
+}
+
+impl AssessmentKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Exam => "exam",
+            Self::Submission => "submission",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Exam => "Examen",
+            Self::Submission => "Remise",
+        }
+    }
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Assessment {
+    pub kind: AssessmentKind,
+    pub start_time: Option<String>,
+    pub time_zone: String,
+    pub reminder_hours: Option<u32>,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+pub enum AssessmentChange {
+    Set { assessment: Assessment },
+    Remove,
+}
+
 #[derive(Serialize)]
 pub struct Grade {
     pub points: Option<GradePoints>,
@@ -89,6 +128,7 @@ pub struct Grade {
     pub score: Option<u32>,
     pub weight: u32,
     pub link: Option<GradeLink>,
+    pub assessment: Option<Assessment>,
 }
 
 #[derive(Serialize)]

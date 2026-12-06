@@ -1,9 +1,14 @@
-import type { CalendarEvent, CalendarMeeting } from "../../api/organizer";
+import type { CalendarAssessment, CalendarEvent, CalendarMeeting } from "../../api/organizer";
 import { clockInZone } from "../appearance/dateTime";
 import { dateFromKey, dateKey, shiftDays } from "./calendarDates";
 
-export type DisplayMeeting = CalendarMeeting & { startMinute: number; endMinute: number };
-export type DisplayEvent = Exclude<CalendarEvent, CalendarMeeting> | DisplayMeeting;
+type Slot = { startMinute: number; endMinute: number };
+export type TimedEvent = (CalendarMeeting | CalendarAssessment) & Slot;
+export type DisplayEvent = Exclude<CalendarEvent, CalendarMeeting> | TimedEvent;
+
+export function isTimed(event: DisplayEvent): event is TimedEvent {
+  return "startMinute" in event;
+}
 
 export function groupCalendarEvents(
   events: CalendarEvent[], timeZone: string, range: { start: string; end: string },
@@ -18,6 +23,12 @@ export function groupCalendarEvents(
   }
 
   for (const event of events) {
+    if (event.kind === "assessment" && event.start) {
+      const { date, minute } = local(new Date(event.start));
+      // Reserve visual space for a point event in the grid without assigning it a duration.
+      add({ ...event, due: date, startMinute: minute, endMinute: Math.min(1440, minute + 30) });
+      continue;
+    }
     if (event.kind !== "meeting") {
       add(event);
       continue;
@@ -35,7 +46,7 @@ export function groupCalendarEvents(
     }
   }
   for (const items of byDay.values()) {
-    items.sort((a, b) => (a.kind === "meeting" ? a.startMinute : -1) - (b.kind === "meeting" ? b.startMinute : -1) ||
+    items.sort((a, b) => (isTimed(a) ? a.startMinute : -1) - (isTimed(b) ? b.startMinute : -1) ||
       a.title.localeCompare(b.title, "fr-CA"));
   }
   return byDay;

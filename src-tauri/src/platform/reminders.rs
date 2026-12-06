@@ -7,7 +7,7 @@ use super::services;
 use crate::{
     domain::AppError,
     storage::{
-        Store,
+        Store, assessments,
         workspace::{self, ReminderKind},
     },
 };
@@ -23,7 +23,7 @@ fn error(code: String) -> AppError {
 }
 
 fn schedule(store: &Store) -> Result<u32, AppError> {
-    let reminders = store
+    let mut reminders = store
         .access(workspace::deadlines)?
         .into_iter()
         .filter_map(|entry| {
@@ -34,10 +34,20 @@ fn schedule(store: &Store) -> Result<u32, AppError> {
             }))
         })
         .collect::<Vec<_>>();
+    reminders.extend(store.access(assessments::reminders)?);
     services::invoke(json!({"operation":"reminders","reminders":reminders}))
         .map_err(error)?
         .scheduled
         .ok_or(AppError::NotificationsUnavailable)
+}
+
+pub fn authorize_assessment(time: jiff::Timestamp) -> Result<(), AppError> {
+    let _gate = GATE.lock().map_err(|_| AppError::Storage)?;
+    if time <= jiff::Timestamp::now() {
+        return Err(AppError::ReminderPast);
+    }
+    services::invoke(json!({"operation":"authorize_reminders"})).map_err(error)?;
+    Ok(())
 }
 
 pub fn refresh(store: &Store) -> Result<u32, AppError> {

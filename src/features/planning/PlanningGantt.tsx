@@ -20,7 +20,7 @@ type TimelineItem = {
 
 type Scale = { start: number; stop: number; ticks: { day: number; label: string }[] };
 
-function axisScale(items: TimelineItem[]): Scale {
+function axisScale(items: TimelineItem[], formatTick?: (day: number) => string): Scale {
   let first = Infinity;
   let last = -Infinity;
   for (const item of items) {
@@ -56,7 +56,7 @@ function axisScale(items: TimelineItem[]): Scale {
       date.setUTCMonth(date.getUTCMonth() + step);
     }
   }
-  return { start, stop, ticks: marks.map(day => ({ day, label: tickFormat.format(day * dayMs) })) };
+  return { start, stop, ticks: marks.map(day => ({ day, label: formatTick && (daily || weekly) ? formatTick(day) : tickFormat.format(day * dayMs) })) };
 }
 
 function describe(item: TimelineItem, formatDay: (day: number) => string) {
@@ -79,7 +79,7 @@ export function PlanningGantt({ tasks, milestones, dependencies, base, search }:
   base: string;
   search: string;
 }) {
-  const { formatDate } = useDateTime();
+  const { formatDate, dateFormat } = useDateTime();
   const formatDay = (day: number) => formatDate(dayKey(day));
   const items: TimelineItem[] = tasks
     ? tasks.map(task => ({
@@ -111,7 +111,7 @@ export function PlanningGantt({ tasks, milestones, dependencies, base, search }:
   const dated = items.filter(item => item.start !== null || item.end !== null)
     .sort((first, second) => firstDate(first) - firstDate(second));
   const undated = items.filter(item => item.start === null && item.end === null);
-  const scale = dated.length ? axisScale(dated) : null;
+  const scale = dated.length ? axisScale(dated, dateFormat === "local" ? undefined : formatDay) : null;
   const percent = (day: number) => scale ? 100 * (day - scale.start) / (scale.stop - scale.start) : 0;
   const link = (id: string) => `${base}/${id}${search}`;
 

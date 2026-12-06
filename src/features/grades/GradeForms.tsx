@@ -1,8 +1,10 @@
+import { DateInput, TimeInput } from "../../ui/DateTimeInput";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
-import { fullPercent, type Course, type CourseInput, type Grade, type GradeInput, type GradePoints, type Target } from "../../api/grades";
+import { assessmentLabels, fullPercent, isAssessmentKind, type AssessmentKind, type AssessmentChange, type Course, type CourseInput, type Grade, type GradeInput, type GradePoints, type Target } from "../../api/grades";
 import { planning } from "../../api/planning";
 import { errorMessage, registry } from "../../api/registry";
+import { useDateTime } from "../appearance/dateTime";
 
 const scoreError = "Saisis un pourcentage ou une note sur un maximum, comme 17/20.";
 const percentError = "Saisis un pourcentage entre 0 et 100, avec au plus deux décimales.";
@@ -34,10 +36,11 @@ export function formatScorePoints(points: GradePoints) {
 }
 
 function GradeForm({
-  title, initialName, children, onSave, onCancel,
+  title, initialName, children, onSave, onCancel, focusName = true,
 }: {
   title: string;
   initialName?: string;
+  focusName?: boolean;
   children: ReactNode;
   onSave: (name: string) => Promise<void>;
   onCancel: () => void;
@@ -67,7 +70,7 @@ function GradeForm({
       <fieldset disabled={busy}>
         <div className="project-field">
           <label htmlFor={nameId}>Nom</label>
-          <input id={nameId} autoFocus required maxLength={160} value={name}
+          <input id={nameId} autoFocus={focusName} required maxLength={160} value={name}
             onChange={(event) => setName(event.target.value)} />
         </div>
         {children}
@@ -172,36 +175,71 @@ function LinkFields({ projectId, target, grade, setProject, setTarget }: {
   );
 }
 
-export function AssessmentForm({ grade, onSave, onCancel }: {
-  grade?: Grade; onSave: (input: GradeInput) => Promise<void>; onCancel: () => void;
+export function AssessmentForm({ grade, newAssessment, focusResult, onSave, onCancel }: {
+  grade?: Grade; newAssessment?: boolean; focusResult?: boolean;
+  onSave: (input: GradeInput, change?: AssessmentChange) => Promise<void>; onCancel: () => void;
 }) {
+  const { timeZone, formatTime } = useDateTime();
   const dateId = useId();
+  const [kind, setKind] = useState<AssessmentKind | "">(grade?.assessment?.kind ?? (newAssessment ? "exam" : ""));
+  const [startTime, setStartTime] = useState(grade?.assessment?.startTime ?? "");
+  const [reminder, setReminder] = useState(grade?.assessment?.reminderHours?.toString() ?? "");
+  const assessmentZone = grade?.assessment?.timeZone ?? timeZone;
   const [date, setDate] = useState(grade?.date ?? "");
   const [score, setScore] = useState(grade?.points ? formatScorePoints(grade.points) : percentInput(grade?.score));
   const [weight, setWeight] = useState(percentInput(grade?.weight));
   const [projectId, setProjectId] = useState(grade?.link?.projectId ?? "");
   const [target, setTarget] = useState<Target | null>(grade?.link ? { kind: grade.link.kind, id: grade.link.id } : null);
   return (
-    <GradeForm title={grade ? "Modifier la note" : "Nouvelle note"} initialName={grade?.name} onCancel={onCancel}
+    <GradeForm title={grade ? (grade.assessment ? "Modifier l’évaluation" : "Modifier la note") :
+      newAssessment ? "Nouvelle évaluation" : "Nouvelle note"} initialName={grade?.name} onCancel={onCancel}
+      focusName={!focusResult}
       onSave={(name) => {
         const parsedWeight = parsePercent(weight);
         if (parsedWeight === null) throw new Error(percentError);
-        return onSave({ name, date: date || null, ...parseScore(score), weight: parsedWeight, target });
+        const change: AssessmentChange | undefined = kind ? {
+          action: "set", assessment: { kind, startTime: startTime || null, timeZone: assessmentZone,
+            reminderHours: reminder ? Number(reminder) : null },
+        } : grade?.assessment ? { action: "remove" } : undefined;
+        return onSave({ name, date: date || null, ...parseScore(score), weight: parsedWeight, target }, change);
       }}>
       <div className="grade-percent-fields">
         <label className="project-field">Résultat (% ou points)
-          <input maxLength={32} value={score} placeholder="85 ou 17/20" onChange={(event) => setScore(event.target.value)} />
+          <input autoFocus={focusResult} maxLength={32} value={score} placeholder="85 ou 17/20" onChange={(event) => setScore(event.target.value)} />
         </label>
         <PercentField label="Pondération (%)" value={weight} setValue={setWeight} required />
       </div>
-      <div className="project-field">
-        <label htmlFor={dateId}>Date <span>Facultatif</span></label>
-        <div className="grade-date-field">
-          <input id={dateId} type="date" min="0001-01-01" max="9999-12-31" value={date}
-            onChange={(event) => setDate(event.target.value)} />
-          {date && <button className="button" type="button" onClick={() => setDate("")}>Effacer la date</button>}
+      <div className="grade-percent-fields">
+        <label className="project-field">Évaluation au calendrier
+          <select value={kind} onChange={(event) => setKind(isAssessmentKind(event.target.value) ? event.target.value : "")}>
+            <option value="">Aucune</option>
+            {Object.entries(assessmentLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+        <div className="project-field">
+          <label htmlFor={dateId}>Date {!kind && <span>Facultatif</span>}</label>
+          <div className="grade-date-field">
+            <DateInput id={dateId} required={Boolean(kind)} value={date} onChange={setDate} />
+            {!kind && date && <button className="button" type="button" onClick={() => setDate("")}>Effacer la date</button>}
+          </div>
         </div>
       </div>
+      {kind && <div className="grade-percent-fields">
+        <label className="project-field">Heure (facultative)
+          <TimeInput value={startTime} onChange={setStartTime} />
+          <small className="quiet-text">{assessmentZone}</small>
+        </label>
+        <label className="project-field">Rappel
+          <select value={reminder} onChange={(event) => setReminder(event.target.value)}>
+            <option value="">Aucun</option>
+            <option value="1">1 heure avant</option>
+            <option value="24">24 heures avant</option>
+            <option value="48">48 heures avant</option>
+            <option value="168">168 heures avant</option>
+          </select>
+          {!startTime && <small className="quiet-text">Calculé à partir de {formatTime(9 * 60)} le jour de l’évaluation.</small>}
+        </label>
+      </div>}
       <LinkFields projectId={projectId} target={target} grade={grade} setTarget={setTarget} setProject={(id) => {
         setProjectId(id);
         setTarget(id ? { kind: "project", id } : null);

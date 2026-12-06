@@ -62,6 +62,7 @@ fn main() {
             "list_course_meetings",
             "save_course_meeting",
             "remove_course_meeting",
+            "change_course_meeting_exception",
             "get_calendar_course_selection",
             "change_calendar_course_selection",
             "list_calendar",

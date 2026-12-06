@@ -64,6 +64,7 @@
     "allow-list-course-meetings",
     "allow-save-course-meeting",
     "allow-remove-course-meeting",
+    "allow-change-course-meeting-exception",
     "allow-get-calendar-course-selection",
     "allow-change-calendar-course-selection",
     "allow-list-calendar",

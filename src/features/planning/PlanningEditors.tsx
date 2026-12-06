@@ -1,3 +1,4 @@
+import { DateInput } from "../../ui/DateTimeInput";
 import { useDateTime } from "../appearance/dateTime";
 import { Plus, Unlink } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -206,13 +207,13 @@ function TaskEditor({ data, task, parent, milestone, back, viewSearch }: {
         </div>
         <div className="project-field">
           <label htmlFor="startDate">Date de début <span>Facultatif</span></label>
-          <input id="startDate" type="date" name="startDate" min="0001-01-01" max="9999-12-31"
+          <DateInput id="startDate" name="startDate" min="0001-01-01" max="9999-12-31"
             defaultValue={task?.startDate ?? ""} />
         </div>
         <div className="project-field">
           <label htmlFor="dueDate">Échéance propre <span>Facultatif</span></label>
-          <input id="dueDate" type="date" name="dueDate" min="0001-01-01" max="9999-12-31"
-            value={manualDate} onChange={event => setManualDate(event.target.value)} aria-describedby="task-due-hint" />
+          <DateInput id="dueDate" name="dueDate" min="0001-01-01" max="9999-12-31"
+            value={manualDate} onChange={setManualDate} aria-describedby="task-due-hint" />
           <p className="quiet-text" id="task-due-hint">
             {inheritedDate && !manualDate ? `Échéance héritée du jalon · ${formatDate(inheritedDate)}`
               : "Laisse ce champ vide pour suivre automatiquement la date du jalon."}
@@ -270,7 +271,7 @@ function MilestoneEditor({ data, milestone, back, viewSearch }: {
         <CommonFields title={milestone?.title} status={milestone?.status} />
         <div className="project-field">
           <label htmlFor="dueDate">Date du jalon</label>
-          <input id="dueDate" type="date" name="dueDate" required min="0001-01-01" max="9999-12-31" defaultValue={milestone?.dueDate} />
+          <DateInput id="dueDate" name="dueDate" required min="0001-01-01" max="9999-12-31" defaultValue={milestone?.dueDate} />
         </div>
       </PlanningForm>
       {milestone && <MilestoneTasks milestone={milestone} data={data} />}

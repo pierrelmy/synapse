@@ -15,8 +15,10 @@ private struct Reminder: Decodable {
     let id: String
     let title: String
     let project: String
-    let due: String
-    let days: Int
+    let due: String?
+    let days: Int?
+    let timestamp: Int64?
+    let body: String?
 }
 
 private enum ServiceError: Error {
@@ -66,11 +68,15 @@ private final class NotificationDelegate: NSObject, UNUserNotificationCenterDele
 }
 
 private func reminderDate(_ reminder: Reminder, calendar: Calendar) -> Date? {
-    let parts = reminder.due.split(separator: "-").compactMap { Int($0) }
+    if let timestamp = reminder.timestamp {
+        return Date(timeIntervalSince1970: TimeInterval(timestamp))
+    }
+    guard let rawDue = reminder.due, let days = reminder.days else { return nil }
+    let parts = rawDue.split(separator: "-").compactMap { Int($0) }
     guard parts.count == 3,
           let due = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 9))
     else { return nil }
-    return calendar.date(byAdding: .day, value: -reminder.days, to: due)
+    return calendar.date(byAdding: .day, value: -days, to: due)
 }
 
 private func reminders(_ request: Request) async throws -> Response {
@@ -104,12 +110,16 @@ private func reminders(_ request: Request) async throws -> Response {
         else { return nil }
         let content = UNMutableNotificationContent()
         content.title = reminder.title
-        content.body = "Échéance du projet \(reminder.project)"
+        content.body = reminder.body.map { "\($0) · \(reminder.project)" } ?? "Échéance du projet \(reminder.project)"
         content.sound = .default
-        let trigger = UNCalendarNotificationTrigger(
-            dateMatching: calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date),
-            repeats: false
-        )
+        var reminderCalendar = calendar
+        if reminder.timestamp != nil, let utc = TimeZone(secondsFromGMT: 0) {
+            // An assessment reminder belongs to an instant, even if the device changes time zone.
+            reminderCalendar.timeZone = utc
+        }
+        var dateComponents = reminderCalendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+        if reminder.timestamp != nil { dateComponents.timeZone = reminderCalendar.timeZone }
+        let trigger = UNCalendarNotificationTrigger(dateMatching: dateComponents, repeats: false)
         return (date, UNNotificationRequest(identifier: "nexus-reminder-\(reminder.id)", content: content, trigger: trigger))
     }.sorted { ($0.0, $0.1.identifier) < ($1.0, $1.1.identifier) }.prefix(60).map { $0.1 }
     let wanted = Set(requests.map(\.identifier))

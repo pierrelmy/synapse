@@ -388,7 +388,7 @@ pub async fn save_course(
 
 #[tauri::command]
 pub async fn remove_course(registry: Registry<'_>, id: Uuid) -> Result<(), AppError> {
-    access(registry, move |connection| {
+    with_reminders(registry, move |connection| {
         grades::remove_course(connection, id)
     })
     .await
@@ -400,10 +400,26 @@ pub async fn save_grade(
     course_id: Uuid,
     id: Option<Uuid>,
     input: GradeInput,
+    assessment: Option<crate::domain::grades::AssessmentChange>,
 ) -> Result<(), AppError> {
+    use crate::{domain::grades::AssessmentChange, storage::assessments};
     let input = input.validate()?;
-    access(registry, move |connection| {
-        grades::save_grade(connection, course_id, id, input)
+    with_store(registry, move |store| {
+        if let Some(AssessmentChange::Set { assessment }) = &assessment {
+            let start = assessments::validate(assessment, input.date.as_deref())?;
+            if let Some(hours) = assessment.reminder_hours.filter(|_| input.score.is_none()) {
+                let time = assessments::reminder_time(start, hours)?;
+                let existing = store.access(|db| assessments::saved_reminder(db, course_id, id))?;
+                if existing != Some(time) {
+                    platform::reminders::authorize_assessment(time)?;
+                }
+            }
+        }
+        store.access(|db| {
+            grades::save_grade_with_assessment(db, course_id, id, input, assessment)
+        })?;
+        let _ = platform::reminders::refresh(store);
+        Ok(())
     })
     .await
 }
@@ -414,7 +430,7 @@ pub async fn remove_grade(
     course_id: Uuid,
     id: Uuid,
 ) -> Result<(), AppError> {
-    access(registry, move |connection| {
+    with_reminders(registry, move |connection| {
         grades::remove_grade(connection, course_id, id)
     })
     .await
@@ -783,6 +799,20 @@ pub async fn remove_course_meeting(
     id: Uuid,
 ) -> Result<(), AppError> {
     access(registry, move |db| meetings::remove(db, course, id)).await
+}
+
+#[tauri::command]
+pub async fn change_course_meeting_exception(
+    registry: Registry<'_>,
+    course: Uuid,
+    id: Uuid,
+    date: jiff::civil::Date,
+    change: meetings::ExceptionChange,
+) -> Result<(), AppError> {
+    access(registry, move |db| {
+        meetings::change_exception(db, course, id, date, change)
+    })
+    .await
 }
 
 #[tauri::command]

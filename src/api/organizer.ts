@@ -1,3 +1,4 @@
+import { isAssessmentKind, type AssessmentKind } from "./grades";
 import { isMeetingFormat, type MeetingFormat } from "./meetings";
 import { action, call, isRecord } from "./registry";
 
@@ -12,9 +13,13 @@ export type Version = { id: number; recordedAt: string; snapshot: Record<string,
 type CalendarDeadline = { id: string; kind: "task" | "milestone"; projectId: string; project: string; title: string; due: string; sessionId: string | null };
 export type CalendarMeeting = {
   id: string; kind: "meeting"; courseId: string; title: string; due: string;
-  start: string; end: string; timeZone: string; format: MeetingFormat;
+  start: string; end: string; timeZone: string; format: MeetingFormat; meetingId: string; originalDate: string;
 };
-export type CalendarEvent = CalendarDeadline | CalendarMeeting;
+export type CalendarAssessment = {
+  id: string; kind: "assessment"; courseId: string; course: string; title: string; due: string;
+  start: string | null; assessmentKind: AssessmentKind; weight: number; scored: boolean;
+};
+export type CalendarEvent = CalendarDeadline | CalendarMeeting | CalendarAssessment;
 export type CourseReport = { id: string; name: string; weighted: number; assessed: number; assigned: number; threshold: number | null; letter: string | null; result: string };
 
 const string = (value: unknown): value is string => typeof value === "string";
@@ -48,7 +53,11 @@ export const organizer = {
     list("list_calendar", (v): v is CalendarEvent => {
       if (!isRecord(v) || !string(v.id) || !string(v.title) || !string(v.due)) return false;
       if (v.kind === "meeting") {
-        return string(v.courseId) && string(v.start) && string(v.end) && Date.parse(v.end) > Date.parse(v.start) && string(v.timeZone) && isMeetingFormat(v.format);
+        return string(v.courseId) && string(v.meetingId) && string(v.originalDate) && string(v.start) && string(v.end) && Date.parse(v.end) > Date.parse(v.start) && string(v.timeZone) && isMeetingFormat(v.format);
+      }
+      if (v.kind === "assessment") {
+        return string(v.courseId) && string(v.course) && (v.start === null || (string(v.start) && Number.isFinite(Date.parse(v.start)))) &&
+          isAssessmentKind(v.assessmentKind) && number(v.weight) && typeof v.scored === "boolean";
       }
       return (v.kind === "task" || v.kind === "milestone") && string(v.projectId) && string(v.project) &&
         nullableString(v.sessionId);

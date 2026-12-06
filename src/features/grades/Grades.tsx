@@ -1,13 +1,13 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookOpen, ChevronRight, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
-  fullPercent, gradesRegistry, type CourseSummary as Summary, type CourseDetail, type Grade, type GradeLink,
+  assessmentLabels, fullPercent, gradesRegistry, type CourseSummary as Summary, type CourseDetail, type Grade, type GradeLink,
 } from "../../api/grades";
 import { errorMessage } from "../../api/registry";
 import { PageHeading } from "../../ui/PageHeading";
-import { useDateTime } from "../appearance/dateTime";
+import { minutesFromTime, useDateTime } from "../appearance/dateTime";
 import { BackLink } from "../projects/ProjectNavigation";
 import { CourseProgress, GradePercent, WeightedPoints } from "./CourseProgress";
 import { CourseMeetings } from "./CourseMeetings";
@@ -108,7 +108,7 @@ export function Grades() {
   );
 }
 
-type Editor = "course" | "new-grade" | Grade;
+type Editor = "course" | "new-grade" | "new-assessment" | Grade;
 type Removal = { kind: "course" | "grade"; id: string; name: string };
 
 export function CoursePage() {
@@ -133,10 +133,21 @@ function CourseLoader({ id }: { id: string }) {
 }
 
 function CourseContent({ detail: { course, grades } }: { detail: CourseDetail }) {
-  const { formatDate } = useDateTime();
+  const { formatDate, formatTime } = useDateTime();
   const cache = useQueryClient();
   const navigate = useNavigate();
-  const [editor, setEditor] = useState<Editor | null>(null);
+  const [params, setParams] = useSearchParams();
+  const [localEditor, setLocalEditor] = useState<Editor | null>(null);
+  const assessmentId = params.get("evaluation");
+  const editor = localEditor ?? grades.find((grade) => grade.id === assessmentId && grade.assessment) ?? null;
+  function setEditor(next: Editor | null) {
+    if (assessmentId) {
+      const nextParams = new URLSearchParams(params);
+      nextParams.delete("evaluation");
+      setParams(nextParams, { replace: true });
+    }
+    setLocalEditor(next);
+  }
   const scales = useLetterScale(course.id);
   const letters = scales.data ?? [];
   const finalLetter = course.progress.scoredWeight === fullPercent ? letterFor(letters, course.progress.earned) : undefined;
@@ -150,6 +161,8 @@ function CourseContent({ detail: { course, grades } }: { detail: CourseDetail })
     await Promise.all([
       cache.invalidateQueries({ queryKey: detailKey(course.id) }),
       cache.invalidateQueries({ queryKey: coursesKey }),
+      cache.invalidateQueries({ queryKey: ["calendar"] }),
+      cache.invalidateQueries({ queryKey: ["session-report"] }),
     ]);
   }
 
@@ -179,7 +192,6 @@ function CourseContent({ detail: { course, grades } }: { detail: CourseDetail })
           await Promise.all([
             refreshCourse(),
             cache.invalidateQueries({ queryKey: ["sessions"] }),
-            cache.invalidateQueries({ queryKey: ["calendar"] }),
           ]);
           setEditor(null);
         }} />}
@@ -195,15 +207,20 @@ function CourseContent({ detail: { course, grades } }: { detail: CourseDetail })
                 {gradeSortOptions.map(({ label }, index) => <option key={label} value={index}>{label}</option>)}
               </select>
             </div>}
+            <button className="button" type="button" disabled={Boolean(editor)}
+              onClick={() => setEditor("new-assessment")}><Plus size={15} aria-hidden="true" /> Nouvelle évaluation</button>
             <button className="button button-primary" type="button" disabled={Boolean(editor)}
               onClick={() => setEditor("new-grade")}><Plus size={15} aria-hidden="true" /> Nouvelle note</button>
           </div>
         </div>
-        {(editor === "new-grade" || editingGrade) && <AssessmentForm key={editingGrade?.id ?? "new"}
-          grade={editingGrade} onCancel={() => setEditor(null)} onSave={async (input) => {
-            await gradesRegistry.saveGrade(course.id, editingGrade?.id ?? null, input);
+        {(editor === "new-grade" || editor === "new-assessment" || editingGrade) && <AssessmentForm
+          key={editingGrade?.id ?? editor?.toString()} grade={editingGrade} newAssessment={editor === "new-assessment"}
+          focusResult={Boolean(assessmentId && editingGrade?.id === assessmentId)}
+          onCancel={() => setEditor(null)} onSave={async (input, change) => {
+            const route = window.location.hash;
+            await gradesRegistry.saveGrade(course.id, editingGrade?.id ?? null, input, change);
             await refreshCourse();
-            setEditor(null);
+            if (window.location.hash === route) setEditor(null);
           }} />}
         {grades.length === 0 ? <p className="quiet-text">Aucune note pour ce cours.</p> : (
           <ul className="project-list grade-list">
@@ -213,7 +230,9 @@ function CourseContent({ detail: { course, grades } }: { detail: CourseDetail })
                   <strong>{grade.name}</strong>
                   {grade.date && <time className="grade-row-date quiet-text" dateTime={grade.date}>
                     {formatDate(grade.date)}
+                    {grade.assessment?.startTime && ` · ${formatTime(minutesFromTime(grade.assessment.startTime))} · ${grade.assessment.timeZone}`}
                   </time>}
+                  {grade.assessment && <small className="quiet-text">{assessmentLabels[grade.assessment.kind]}</small>}
                   {grade.link && <LinkedItem link={grade.link} />}
                 </div>
                 <dl className="grade-row-values">

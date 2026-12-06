@@ -94,6 +94,7 @@ pub fn run() {
             commands::list_course_meetings,
             commands::save_course_meeting,
             commands::remove_course_meeting,
+            commands::change_course_meeting_exception,
             commands::get_calendar_course_selection,
             commands::change_calendar_course_selection,
             commands::list_calendar,

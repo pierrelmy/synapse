@@ -1,7 +1,8 @@
 import { Link } from "react-router-dom";
+import { assessmentLabels } from "../../api/grades";
 import { meetingFormats } from "../../api/meetings";
 import { useDateTime } from "../appearance/dateTime";
-import type { DisplayEvent, DisplayMeeting } from "./calendarEvents";
+import { isTimed, type DisplayEvent, type TimedEvent } from "./calendarEvents";
 import { deadlinePath } from "../../api/workspace";
 import { dateKey, shiftDays, shortDay, weekdayIndex, weekdays } from "./calendarDates";
 
@@ -13,9 +14,29 @@ type PeriodProps = {
 };
 
 const eventKey = (event: DisplayEvent) => `${event.kind}-${event.id}`;
-const eventPath = (event: DisplayEvent) => event.kind === "meeting" ? `/notes/${event.courseId}` : deadlinePath(event);
-const timeSlot = (event: DisplayMeeting, formatTime: (value: number) => string) =>
-  `${formatTime(event.startMinute)}–${formatTime(event.endMinute)}`;
+function eventPath(event: DisplayEvent) {
+  if (event.kind === "meeting") {
+    return `/notes/${event.courseId}?${new URLSearchParams({ seance: event.meetingId, date: event.originalDate })}`;
+  }
+  if (event.kind === "assessment") {
+    return `/notes/${event.courseId}?${new URLSearchParams({ evaluation: event.id })}`;
+  }
+  return deadlinePath(event);
+}
+
+function timeSlot(event: TimedEvent, formatTime: (value: number) => string) {
+  const start = formatTime(event.startMinute);
+  return event.kind === "meeting" ? `${start}–${formatTime(event.endMinute)}` : start;
+}
+
+function eventDescription(event: DisplayEvent, timeZone: string) {
+  if (event.kind === "meeting") return `${meetingFormats[event.format]} · ${timeZone}`;
+  if (event.kind === "assessment") {
+    const weight = (event.weight / 100).toLocaleString("fr-CA");
+    return `${event.course} · ${assessmentLabels[event.assessmentKind]} · ${weight} %${event.scored ? "" : " · Résultat en attente"}`;
+  }
+  return `${event.project} · ${event.kind === "task" ? "Tâche" : "Jalon"}`;
+}
 
 export function CalendarMonth({ start, end, today, selected, events, openDay }: PeriodProps & { end: Date; selected: string }) {
   const { formatDate, formatTime } = useDateTime();
@@ -34,8 +55,8 @@ export function CalendarMonth({ start, end, today, selected, events, openDay }: 
         onClick={() => openDay(key)}>
         <span className="calendar-day-number">{day.getUTCDate()}{items.length > 0 && <small>{items.length}</small>}</span>
         <span className="calendar-day-events" aria-hidden="true">
-          {items.slice(0, 2).map((event) => <span key={eventKey(event)} data-meeting={event.kind === "meeting"}>
-            {event.kind === "meeting" && `${formatTime(event.startMinute)} `}{event.title}
+          {items.slice(0, 2).map((event) => <span key={eventKey(event)} data-meeting={event.kind === "meeting"} data-assessment={event.kind === "assessment"}>
+            {isTimed(event) && `${formatTime(event.startMinute)} `}{event.title}
           </span>)}
         </span>
       </button>;
@@ -49,10 +70,9 @@ export function Agenda({ date, events }: { date: string; events: DisplayEvent[] 
     <h3>{formatDate(date, "full")}</h3>
     {events.length ? <ul className="hub-list">
       {events.map((event) => <li className="hub-row calendar-agenda-row" key={eventKey(event)}>
-        <span className="calendar-agenda-time">{event.kind === "meeting" ? timeSlot(event, formatTime) : "Toute la journée"}</span>
+        <span className="calendar-agenda-time">{isTimed(event) ? timeSlot(event, formatTime) : "Toute la journée"}</span>
         <Link className="hub-row-name" to={eventPath(event)}><strong>{event.title}</strong>
-          <small>{event.kind === "meeting" ? `${meetingFormats[event.format]} · ${timeZone}` :
-            `${event.project} · ${event.kind === "task" ? "Tâche" : "Jalon"}`}</small>
+          <small>{eventDescription(event, timeZone)}</small>
         </Link>
       </li>)}
     </ul> : <p className="quiet-text">Aucune séance ni échéance à cette date.</p>}
@@ -60,9 +80,7 @@ export function Agenda({ date, events }: { date: string; events: DisplayEvent[] 
 }
 
 function timedItems(events: DisplayEvent[]) {
-  return events.flatMap((event) => event.kind === "meeting"
-    ? [{ event, start: event.startMinute, end: event.endMinute }]
-    : []);
+  return events.filter(isTimed).map((event) => ({ event, start: event.startMinute, end: event.endMinute }));
 }
 
 function layoutMeetings(items: ReturnType<typeof timedItems>) {
@@ -93,7 +111,7 @@ export function CalendarTimeline({ start, today, events, openDay, dayCount, nowM
     const date = shiftDays(start, index);
     const key = dateKey(date);
     const items = events.get(key) ?? [];
-    return { date, key, deadlines: items.filter((item) => item.kind !== "meeting"), meetings: timedItems(items) };
+    return { date, key, deadlines: items.filter((item) => !isTimed(item)), meetings: timedItems(items) };
   });
   const bounds = days.flatMap((day) => day.meetings);
   const showsToday = days.some((day) => day.key === today);
@@ -117,8 +135,9 @@ export function CalendarTimeline({ start, today, events, openDay, dayCount, nowM
         {days.some((day) => day.deadlines.length) && <>
           <small className="calendar-week-all-day">Toute la journée</small>
           {days.map((day) => <div className="calendar-week-deadlines" key={day.key}>
-            {day.deadlines.map((event) => <Link key={eventKey(event)} title={event.title} to={eventPath(event)}>
-              {event.title}{dayCount === 1 && <small className="quiet-text"> · {event.project} · {event.kind === "task" ? "Tâche" : "Jalon"}</small>}
+            {day.deadlines.map((event) => <Link key={eventKey(event)} data-assessment={event.kind === "assessment"}
+              title={`${event.title} · ${eventDescription(event, timeZone)}`} to={eventPath(event)}>
+              {event.title}{dayCount === 1 && <small className="quiet-text"> · {eventDescription(event, timeZone)}</small>}
             </Link>)}
           </div>)}
         </>}
@@ -131,13 +150,15 @@ export function CalendarTimeline({ start, today, events, openDay, dayCount, nowM
         </div>
         {days.map((day) => <div className="calendar-week-column" key={day.key} data-today={day.key === today}>
           {layoutMeetings(day.meetings).map(({ event, start, end, lane, lanes }) => {
-            const description = `${timeSlot(event, formatTime)} · ${event.title} · ${meetingFormats[event.format]} · ${timeZone}`;
-            return <Link key={eventKey(event)} className="calendar-week-meeting" to={eventPath(event)}
+            const description = `${timeSlot(event, formatTime)} · ${event.title} · ${eventDescription(event, timeZone)}`;
+            return <Link key={eventKey(event)} className="calendar-week-meeting" data-assessment={event.kind === "assessment"} to={eventPath(event)}
               aria-label={`${formatDate(day.key, "full")} · ${description}`} title={description}
               style={{ top: top(start), height: `${(end - start) / (span * 60) * 100}%`,
                 left: `${lane / lanes * 100}%`, width: `${100 / lanes}%` }}>
-              <small>{timeSlot(event, formatTime)}</small><strong>{event.title}</strong>
-              <small>{meetingFormats[event.format]}</small>
+              {event.kind === "meeting" ? <>
+                <small>{timeSlot(event, formatTime)}</small><strong>{event.title}</strong>
+                <small>{meetingFormats[event.format]}</small>
+              </> : <strong>{timeSlot(event, formatTime)} {event.title}</strong>}
             </Link>;
           })}
           {day.key === today && <div className="calendar-now" style={{ top: top(nowMinute) }}

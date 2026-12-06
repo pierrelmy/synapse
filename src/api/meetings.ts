@@ -17,7 +17,13 @@ export type MeetingInput = {
   intervalWeeks: number;
   weekdays: number[];
 };
-export type Meeting = MeetingInput & { id: string };
+export type MeetingSlot = { date: string; startTime: string; endTime: string };
+export type MeetingException = { originalDate: string } & (MeetingSlot | { date?: undefined });
+export type Meeting = MeetingInput & { id: string; exceptions: MeetingException[] };
+export type ExceptionChange =
+  { action: "cancel" | "restore" | "cancel_future" } |
+  { action: "move"; slot: MeetingSlot } |
+  { action: "move_future"; input: MeetingInput };
 export type CourseSelection = { showAll: boolean; hidden: string[] };
 type SelectionChange = { kind: "mode"; showAll: boolean } | { kind: "course"; courseId: string; visible: boolean };
 
@@ -25,10 +31,17 @@ export function isMeetingFormat(value: unknown): value is MeetingFormat {
   return typeof value === "string" && Object.prototype.hasOwnProperty.call(meetingFormats, value);
 }
 
+function isException(value: unknown): value is MeetingException {
+  return isRecord(value) && typeof value.originalDate === "string" &&
+    (value.date === undefined ||
+      (typeof value.date === "string" && typeof value.startTime === "string" && typeof value.endTime === "string"));
+}
+
 function isMeeting(value: unknown): value is Meeting {
   return isRecord(value) && typeof value.id === "string" && typeof value.startDate === "string" &&
     typeof value.endDate === "string" && typeof value.startTime === "string" && typeof value.endTime === "string" &&
     typeof value.timeZone === "string" && isMeetingFormat(value.format) && Number.isInteger(value.intervalWeeks) &&
+    Array.isArray(value.exceptions) && value.exceptions.every(isException) &&
     Array.isArray(value.weekdays) && value.weekdays.every((day) => Number.isInteger(day) && day >= 1 && day <= 7);
 }
 
@@ -43,6 +56,8 @@ export const meetings = {
   save: (course: string, id: string | null, input: MeetingInput) =>
     action("save_course_meeting", { course, id, input }),
   remove: (course: string, id: string) => action("remove_course_meeting", { course, id }),
+  changeException: (course: string, id: string, date: string, change: ExceptionChange) =>
+    action("change_course_meeting_exception", { course, id, date, change }),
   selection: () => call("get_calendar_course_selection", isSelection),
   changeSelection: (change: SelectionChange) => call("change_calendar_course_selection", isSelection, { change }),
 };

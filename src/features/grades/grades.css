@@ -219,3 +219,7 @@
 @media (max-width: 640px) {
   .meeting-row { grid-template-columns: minmax(0, 1fr); }
 }
+
+.meeting-exceptions { margin-block-start: 4px; font-size: 12px; }
+.meeting-exceptions summary { cursor: pointer; color: var(--muted); }
+.meeting-exceptions ul { display: grid; gap: 4px; list-style: none; margin: 5px 0 0; padding: 0; }

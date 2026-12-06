@@ -2,7 +2,7 @@ use rusqlite::{Connection, params};
 use serde::Serialize;
 use uuid::Uuid;
 
-use super::{grades, meetings, organizer, storage_error};
+use super::{assessments, grades, meetings, organizer, storage_error};
 use crate::domain::AppError;
 
 #[derive(Serialize)]
@@ -22,6 +22,7 @@ pub struct Deadline {
 pub enum Event {
     Deadline(Deadline),
     Meeting(meetings::Occurrence),
+    Assessment(assessments::Event),
 }
 
 pub fn calendar(
@@ -71,6 +72,11 @@ pub fn calendar(
         meetings::occurrences(db, session, range)?
             .into_iter()
             .map(Event::Meeting),
+    );
+    events.extend(
+        assessments::calendar(db, session, range)?
+            .into_iter()
+            .map(Event::Assessment),
     );
     Ok(events)
 }
@@ -126,6 +132,34 @@ pub fn ics(
                 ics_line(
                     &mut text,
                     &format!("DESCRIPTION:{}", ics_text(&event.project)),
+                );
+            }
+            Event::Assessment(event) => {
+                ics_line(
+                    &mut text,
+                    &format!("UID:assessment-{}@nexus.local", event.id),
+                );
+                match event.start {
+                    Some(start) => ics_line(
+                        &mut text,
+                        &format!("DTSTART:{}", start.strftime("%Y%m%dT%H%M%SZ")),
+                    ),
+                    None => ics_line(
+                        &mut text,
+                        &format!("DTSTART;VALUE=DATE:{}", event.due.strftime("%Y%m%d")),
+                    ),
+                }
+                ics_line(&mut text, &format!("SUMMARY:{}", ics_text(&event.title)));
+                ics_line(
+                    &mut text,
+                    &format!(
+                        "DESCRIPTION:{}",
+                        ics_text(&format!(
+                            "{} · {}",
+                            event.assessment_kind.label(),
+                            event.course
+                        ))
+                    ),
                 );
             }
             Event::Meeting(event) => {
@@ -251,6 +285,207 @@ mod tests {
             workspace::{self, MemberKind},
         },
     };
+
+    #[test]
+    fn scheduled_assessment_uses_the_same_grade_and_stops_reminding_when_scored() {
+        use crate::domain::grades::{Assessment, AssessmentChange, AssessmentKind};
+        let mut db = Connection::open_in_memory().unwrap();
+        initialize(&mut db).unwrap();
+        let course: Uuid = grades::save_course(
+            &db,
+            None,
+            CourseInput {
+                name: "Physique".into(),
+                pass_threshold: None,
+            },
+        )
+        .unwrap()
+        .id
+        .parse()
+        .unwrap();
+        let assessment = || AssessmentChange::Set {
+            assessment: Assessment {
+                kind: AssessmentKind::Exam,
+                start_time: Some("09:00".into()),
+                time_zone: "America/Toronto".into(),
+                reminder_hours: Some(24),
+            },
+        };
+        let input = |date: Option<&str>, score| GradeInput {
+            name: "Intra".into(),
+            date: date.map(str::to_owned),
+            weight: 4000,
+            score,
+            target: None,
+            points: None,
+        };
+        assert!(
+            grades::save_grade_with_assessment(
+                &db,
+                course,
+                None,
+                input(None, None),
+                Some(assessment())
+            )
+            .is_err()
+        );
+        assert!(grades::get(&db, course).unwrap().grades.is_empty());
+        grades::save_grade_with_assessment(
+            &db,
+            course,
+            None,
+            input(Some("2027-03-21"), None),
+            Some(assessment()),
+        )
+        .unwrap();
+        let grade = grades::get(&db, course).unwrap().grades.remove(0);
+        assert_eq!(
+            grade.assessment.unwrap().start_time.as_deref(),
+            Some("09:00")
+        );
+        let id: Uuid = grade.id.parse().unwrap();
+        let reminder = assessments::reminders(&db).unwrap().remove(0);
+        assert_eq!(reminder["id"], format!("assessment-{id}"));
+        assert_eq!(
+            reminder["timestamp"],
+            "2027-03-20T13:00:00Z"
+                .parse::<jiff::Timestamp>()
+                .unwrap()
+                .as_second()
+        );
+        let archive = ics(&db, None, None).unwrap();
+        assert!(archive.contains("DTSTART:20270321T130000Z"));
+        assert!(archive.contains(&format!("UID:assessment-{id}@nexus.local")));
+
+        grades::save_grade_with_assessment(
+            &db,
+            course,
+            Some(id),
+            input(Some("2027-03-21"), Some(8500)),
+            Some(assessment()),
+        )
+        .unwrap();
+        let detail = grades::get(&db, course).unwrap();
+        assert_eq!(detail.grades.len(), 1);
+        assert_eq!(detail.grades[0].score, Some(8500));
+        assert_eq!(detail.course.progress.scored_weight, 4000);
+        assert!(assessments::reminders(&db).unwrap().is_empty());
+
+        meetings::change_selection(
+            &db,
+            meetings::SelectionChange::Course {
+                course_id: course,
+                visible: false,
+            },
+        )
+        .unwrap();
+        assert!(calendar(&db, None, None, None).unwrap().is_empty());
+        assert!(!ics(&db, None, None).unwrap().contains("VEVENT"));
+    }
+
+    #[test]
+    fn recurring_exceptions_preserve_earlier_dates_and_export_moved_occurrences() {
+        use crate::storage::meetings::{ExceptionChange, MeetingSlot};
+        let mut db = Connection::open_in_memory().unwrap();
+        initialize(&mut db).unwrap();
+        let course: Uuid = grades::save_course(
+            &db,
+            None,
+            CourseInput {
+                name: "Analyse".into(),
+                pass_threshold: None,
+            },
+        )
+        .unwrap()
+        .id
+        .parse()
+        .unwrap();
+        let series = |start, end, week, time| {
+            serde_json::from_value(serde_json::json!({
+                "startDate": start, "endDate": end, "startTime": time, "endTime": "13:00",
+                "timeZone": "America/Toronto", "intervalWeeks": 1, "weekdays": [week],
+            }))
+            .unwrap()
+        };
+        meetings::save(
+            &db,
+            course,
+            None,
+            series("2027-03-01", "2027-03-29", 1, "09:00"),
+        )
+        .unwrap();
+        let saved = serde_json::to_value(meetings::list(&db, course).unwrap()).unwrap();
+        let id: Uuid = saved[0]["id"].as_str().unwrap().parse().unwrap();
+        let day = |value: &str| value.parse().unwrap();
+        assert!(
+            meetings::change_exception(&db, course, id, day("2027-03-02"), ExceptionChange::Cancel)
+                .is_err()
+        );
+        meetings::change_exception(&db, course, id, day("2027-03-08"), ExceptionChange::Cancel)
+            .unwrap();
+        meetings::change_exception(
+            &db,
+            course,
+            id,
+            day("2027-03-15"),
+            ExceptionChange::Move {
+                slot: MeetingSlot {
+                    date: day("2027-04-02"),
+                    start_time: "10:00".into(),
+                    end_time: "11:00".into(),
+                },
+            },
+        )
+        .unwrap();
+        let saved = serde_json::to_value(meetings::list(&db, course).unwrap()).unwrap();
+        assert_eq!(
+            saved[0]["exceptions"][0],
+            serde_json::json!({"originalDate": "2027-03-08"})
+        );
+        let range = meetings::DateRange {
+            start: day("2027-04-01"),
+            end: day("2027-04-04"),
+        };
+        let moved = serde_json::to_value(calendar(&db, None, None, Some(range)).unwrap()).unwrap();
+        assert_eq!(moved[0]["due"], "2027-04-02");
+        assert_eq!(moved[0]["originalDate"], "2027-03-15");
+        assert_eq!(moved[0]["id"], format!("{id}-2027-03-15"));
+
+        meetings::change_exception(
+            &db,
+            course,
+            id,
+            day("2027-03-22"),
+            ExceptionChange::MoveFuture {
+                input: series("2027-03-24", "2027-03-31", 3, "11:00"),
+            },
+        )
+        .unwrap();
+        let archive = ics(&db, None, None).unwrap();
+        assert!(archive.contains("DTSTART:20270301T140000Z"));
+        assert!(!archive.contains("DTSTART:20270308"));
+        assert!(!archive.contains("DTSTART:20270322"));
+        assert!(archive.contains("DTSTART:20270324T150000Z"));
+        assert!(archive.contains("DTSTART:20270402T140000Z"));
+        meetings::change_exception(&db, course, id, day("2027-03-08"), ExceptionChange::Restore)
+            .unwrap();
+        assert!(
+            ics(&db, None, None)
+                .unwrap()
+                .contains("DTSTART:20270308T140000Z")
+        );
+        let saved = serde_json::to_value(meetings::list(&db, course).unwrap()).unwrap();
+        let replacement = saved[1]["id"].as_str().unwrap().parse().unwrap();
+        meetings::change_exception(
+            &db,
+            course,
+            replacement,
+            day("2027-03-31"),
+            ExceptionChange::CancelFuture,
+        )
+        .unwrap();
+        assert!(!ics(&db, None, None).unwrap().contains("DTSTART:20270331"));
+    }
 
     #[test]
     fn calendar_and_export_share_recurring_meetings_and_course_filters() {

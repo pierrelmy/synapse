@@ -3,7 +3,7 @@ use jiff::{
     civil::{Date, Time},
     tz::TimeZone,
 };
-use rusqlite::{Connection, Row, params};
+use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -59,6 +59,33 @@ pub struct Meeting {
     id: String,
     #[serde(flatten)]
     input: MeetingInput,
+    exceptions: Vec<MeetingException>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MeetingException {
+    original_date: Date,
+    #[serde(flatten)]
+    moved: Option<MeetingSlot>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MeetingSlot {
+    pub date: Date,
+    pub start_time: String,
+    pub end_time: String,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+pub enum ExceptionChange {
+    Cancel,
+    Move { slot: MeetingSlot },
+    Restore,
+    CancelFuture,
+    MoveFuture { input: MeetingInput },
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -73,6 +100,8 @@ pub struct Occurrence {
     pub id: String,
     kind: &'static str,
     course_id: String,
+    meeting_id: String,
+    original_date: Date,
     pub title: String,
     due: Date,
     start_time: String,
@@ -105,7 +134,7 @@ fn validation(field: &'static str, message: &'static str) -> AppError {
     AppError::Validation { field, message }
 }
 
-fn parse_time(value: &str) -> Option<Time> {
+pub(super) fn parse_time(value: &str) -> Option<Time> {
     (value.len() == 5)
         .then(|| value.parse::<Time>().ok())
         .flatten()
@@ -155,6 +184,7 @@ fn read(row: &Row<'_>) -> rusqlite::Result<Meeting> {
     let mask = row.get::<_, u8>(8)?;
     Ok(Meeting {
         id: row.get(0)?,
+        exceptions: Vec::new(),
         input: MeetingInput {
             start_date: date(1)?,
             end_date: date(2)?,
@@ -169,14 +199,18 @@ fn read(row: &Row<'_>) -> rusqlite::Result<Meeting> {
 }
 
 pub fn list(db: &Connection, course: Uuid) -> Result<Vec<Meeting>, AppError> {
-    db.prepare(&format!(
+    let mut statement = db.prepare(&format!(
         "SELECT {COLUMNS} FROM course_meetings WHERE course_id=?1 ORDER BY start_date,start_time,id"
-    ))
-    .map_err(storage_error)?
-    .query_map([course.to_string()], read)
-    .map_err(storage_error)?
-    .collect::<Result<_, _>>()
-    .map_err(storage_error)
+    )).map_err(storage_error)?;
+    let mut meetings = statement
+        .query_map([course.to_string()], read)
+        .map_err(storage_error)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(storage_error)?;
+    for meeting in &mut meetings {
+        meeting.exceptions = exceptions(db, &meeting.id)?;
+    }
+    Ok(meetings)
 }
 
 pub fn save(
@@ -185,16 +219,32 @@ pub fn save(
     id: Option<Uuid>,
     mut input: MeetingInput,
 ) -> Result<(), AppError> {
-    let start = parse_time(&input.start_time)
+    validate(&mut input)?;
+    persist(
+        db,
+        course,
+        id.unwrap_or_else(Uuid::new_v4),
+        id.is_some(),
+        &input,
+    )
+}
+
+fn validate_times(start: &str, end: &str) -> Result<(Time, Time), AppError> {
+    let start = parse_time(start)
         .ok_or_else(|| validation("startTime", "Indique une heure de début valide."))?;
-    let end = parse_time(&input.end_time)
-        .ok_or_else(|| validation("endTime", "Indique une heure de fin valide."))?;
+    let end =
+        parse_time(end).ok_or_else(|| validation("endTime", "Indique une heure de fin valide."))?;
     if end <= start {
         return Err(validation(
             "endTime",
             "L’heure de fin doit suivre l’heure de début dans la même journée.",
         ));
     }
+    Ok((start, end))
+}
+
+fn validate(input: &mut MeetingInput) -> Result<(), AppError> {
+    validate_times(&input.start_time, &input.end_time)?;
     if input.interval_weeks == 0 {
         input.end_date = input.start_date;
         input.weekdays.clear();
@@ -213,7 +263,7 @@ pub fn save(
             "Choisis au moins un jour de la semaine.",
         ));
     }
-    if occurrence_dates(&input, None).next().is_none() {
+    if occurrence_dates(input, None).next().is_none() {
         return Err(validation(
             "endDate",
             "Aucune séance ne correspond à ces jours dans la période choisie.",
@@ -226,11 +276,21 @@ pub fn save(
         )
     })?;
 
+    Ok(())
+}
+
+fn persist(
+    db: &Connection,
+    course: Uuid,
+    id: Uuid,
+    existing: bool,
+    input: &MeetingInput,
+) -> Result<(), AppError> {
     let mask = input
         .weekdays
         .iter()
         .fold(0, |mask, day| mask | (1 << (day - 1)));
-    let sql = if id.is_some() {
+    let sql = if existing {
         "UPDATE course_meetings SET start_date=?3,end_date=?4,start_time=?5,end_time=?6,
          time_zone=?7,format=?8,interval_weeks=?9,weekdays=?10 WHERE id=?1 AND course_id=?2"
     } else {
@@ -241,7 +301,7 @@ pub fn save(
         .execute(
             sql,
             params![
-                id.unwrap_or_else(Uuid::new_v4).to_string(),
+                id.to_string(),
                 course.to_string(),
                 input.start_date.to_string(),
                 input.end_date.to_string(),
@@ -271,6 +331,139 @@ pub fn remove(db: &Connection, course: Uuid, id: Uuid) -> Result<(), AppError> {
         return Err(AppError::WorkspaceMissing);
     }
     Ok(())
+}
+
+fn exceptions(db: &Connection, meeting: &str) -> Result<Vec<MeetingException>, AppError> {
+    let mut statement = db
+        .prepare(
+            "SELECT original_date,moved_date,start_time,end_time FROM course_meeting_exceptions
+         WHERE meeting_id=?1 ORDER BY original_date",
+        )
+        .map_err(storage_error)?;
+    let mut rows = statement.query([meeting]).map_err(storage_error)?;
+    let mut result = Vec::new();
+    while let Some(row) = rows.next().map_err(storage_error)? {
+        let original: String = row.get(0).map_err(storage_error)?;
+        let moved: Option<String> = row.get(1).map_err(storage_error)?;
+        result.push(MeetingException {
+            original_date: original.parse().map_err(|_| AppError::Storage)?,
+            moved: moved
+                .map(|date| {
+                    Ok::<_, AppError>(MeetingSlot {
+                        date: date.parse().map_err(|_| AppError::Storage)?,
+                        start_time: row.get(2).map_err(storage_error)?,
+                        end_time: row.get(3).map_err(storage_error)?,
+                    })
+                })
+                .transpose()?,
+        });
+    }
+    Ok(result)
+}
+
+fn matches_date(input: &MeetingInput, date: Date) -> bool {
+    occurrence_dates(
+        input,
+        Some(DateRange {
+            start: date,
+            end: date,
+        }),
+    )
+    .next()
+    .is_some()
+}
+
+fn write_exception(
+    db: &Connection,
+    meeting: Uuid,
+    date: Date,
+    slot: Option<&MeetingSlot>,
+) -> Result<(), AppError> {
+    db.execute(
+        "INSERT INTO course_meeting_exceptions(meeting_id,original_date,moved_date,start_time,end_time)
+         VALUES(?1,?2,?3,?4,?5) ON CONFLICT(meeting_id,original_date) DO UPDATE SET
+         moved_date=excluded.moved_date,start_time=excluded.start_time,end_time=excluded.end_time",
+        params![meeting.to_string(), date.to_string(), slot.map(|slot| slot.date.to_string()),
+            slot.map(|slot| &slot.start_time), slot.map(|slot| &slot.end_time)],
+    ).map_err(storage_error)?;
+    Ok(())
+}
+
+pub fn change_exception(
+    db: &Connection,
+    course: Uuid,
+    id: Uuid,
+    date: Date,
+    change: ExceptionChange,
+) -> Result<(), AppError> {
+    let tx = db.unchecked_transaction().map_err(storage_error)?;
+    let mut meeting = tx
+        .query_row(
+            &format!("SELECT {COLUMNS} FROM course_meetings WHERE id=?1 AND course_id=?2"),
+            params![id.to_string(), course.to_string()],
+            read,
+        )
+        .optional()
+        .map_err(storage_error)?
+        .ok_or(AppError::WorkspaceMissing)?;
+
+    let matching = matches_date(&meeting.input, date);
+    let overrides = exceptions(&tx, &meeting.id)?;
+    let has_override = overrides.iter().any(|item| item.original_date == date);
+    if !matching && !has_override {
+        return Err(validation(
+            "date",
+            "Cette date ne correspond à aucune séance de la série.",
+        ));
+    }
+    match change {
+        ExceptionChange::Cancel => write_exception(&tx, id, date, None)?,
+        ExceptionChange::Move { slot } => {
+            validate_times(&slot.start_time, &slot.end_time)?;
+            if slot.date.year() < 1 {
+                return Err(validation("date", "Indique une date de séance valide."));
+            }
+            write_exception(&tx, id, date, Some(&slot))?;
+        }
+        ExceptionChange::Restore => {
+            tx.execute(
+                "DELETE FROM course_meeting_exceptions WHERE meeting_id=?1 AND original_date=?2",
+                params![meeting.id, date.to_string()],
+            )
+            .map_err(storage_error)?;
+        }
+        change @ (ExceptionChange::CancelFuture | ExceptionChange::MoveFuture { .. }) => {
+            if !matching || meeting.input.interval_weeks == 0 {
+                return Err(validation(
+                    "date",
+                    "Choisis une séance récurrente pour modifier les suivantes.",
+                ));
+            }
+            if let ExceptionChange::MoveFuture { mut input } = change {
+                validate(&mut input)?;
+                let replacement = Uuid::new_v4();
+                persist(&tx, course, replacement, false, &input)?;
+                for item in overrides.iter().filter(|item| item.original_date > date) {
+                    if item.moved.is_some() || matches_date(&input, item.original_date) {
+                        write_exception(&tx, replacement, item.original_date, item.moved.as_ref())?;
+                    }
+                }
+            }
+            tx.execute(
+                "DELETE FROM course_meeting_exceptions WHERE meeting_id=?1 AND original_date>=?2",
+                params![meeting.id, date.to_string()],
+            )
+            .map_err(storage_error)?;
+            let previous = date.checked_sub(1.day()).map_err(|_| AppError::Storage)?;
+            meeting.input.end_date = previous;
+            if occurrence_dates(&meeting.input, None).next().is_some() {
+                persist(&tx, course, id, true, &meeting.input)?;
+            } else {
+                remove(&tx, course, id)?;
+            }
+        }
+    }
+    tx.commit().map_err(storage_error)
 }
 
 pub fn selection(db: &Connection) -> Result<Selection, AppError> {
@@ -340,8 +533,10 @@ pub fn occurrences(
          LEFT JOIN calendar_hidden_courses h ON h.course_id=c.id
          WHERE (?1 IS NULL OR c.session_id=?1)
            AND (h.course_id IS NULL OR coalesce((SELECT show_all_courses FROM calendar_settings WHERE id=1),1))
-           AND (?2 IS NULL OR m.end_date >= ?2)
-           AND (?3 IS NULL OR m.start_date <= ?3)
+           AND ((?2 IS NULL OR m.end_date >= ?2) AND (?3 IS NULL OR m.start_date <= ?3)
+             OR EXISTS (SELECT 1 FROM course_meeting_exceptions e WHERE e.meeting_id=m.id
+               AND e.moved_date IS NOT NULL AND (?2 IS NULL OR e.moved_date >= ?2)
+               AND (?3 IS NULL OR e.moved_date <= ?3)))
          ORDER BY m.start_date,m.start_time,m.id"
     ).map_err(storage_error)?;
     let mut rows = statement
@@ -357,10 +552,32 @@ pub fn occurrences(
         let input = &meeting.input;
         let course_id: String = row.get(9).map_err(storage_error)?;
         let title: String = row.get(10).map_err(storage_error)?;
-        let start_time = parse_time(&input.start_time).ok_or(AppError::Storage)?;
-        let end_time = parse_time(&input.end_time).ok_or(AppError::Storage)?;
+        let overrides = exceptions(db, &meeting.id)?;
         let zone = TimeZone::get(&input.time_zone).map_err(|_| AppError::Storage)?;
-        for due in occurrence_dates(input, range) {
+        let ordinary = occurrence_dates(input, range)
+            .filter(|date| !overrides.iter().any(|item| item.original_date == *date))
+            .map(|date| {
+                (
+                    date,
+                    date,
+                    input.start_time.as_str(),
+                    input.end_time.as_str(),
+                )
+            });
+        let moved = overrides.iter().filter_map(|item| {
+            let slot = item.moved.as_ref()?;
+            if range.is_some_and(|r| slot.date < r.start || slot.date > r.end) {
+                return None;
+            }
+            Some((
+                item.original_date,
+                slot.date,
+                slot.start_time.as_str(),
+                slot.end_time.as_str(),
+            ))
+        });
+        for (original_date, due, start, end) in ordinary.chain(moved) {
+            let (start_time, end_time) = validate_times(start, end)?;
             let start = zone
                 .to_ambiguous_timestamp(due.to_datetime(start_time))
                 .compatible()
@@ -376,8 +593,10 @@ pub fn occurrences(
                     .map_err(|_| AppError::Storage)?;
             }
             result.push(Occurrence {
-                id: format!("{}-{due}", meeting.id),
+                id: format!("{}-{original_date}", meeting.id),
                 kind: "meeting",
+                meeting_id: meeting.id.clone(),
+                original_date,
                 course_id: course_id.clone(),
                 title: title.clone(),
                 due,

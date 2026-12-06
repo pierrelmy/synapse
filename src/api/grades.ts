@@ -24,7 +24,13 @@ export type GradeInput = {
   weight: number;
   target: Target | null;
 };
-export type Grade = Omit<GradeInput, "target"> & { id: string; link: GradeLink | null };
+export const assessmentLabels = { exam: "Examen", submission: "Remise" } as const;
+export type AssessmentKind = keyof typeof assessmentLabels;
+export type Assessment = {
+  kind: AssessmentKind; startTime: string | null; timeZone: string; reminderHours: number | null;
+};
+export type AssessmentChange = { action: "set"; assessment: Assessment } | { action: "remove" };
+export type Grade = Omit<GradeInput, "target"> & { id: string; link: GradeLink | null; assessment?: Assessment | null };
 export type CourseDetail = { course: CourseSummary; grades: Grade[] };
 
 function isPercent(value: unknown): value is number {
@@ -55,11 +61,22 @@ function isLink(value: unknown): value is GradeLink {
     (value.kind === "project" || value.kind === "milestone" || value.kind === "task");
 }
 
+export function isAssessmentKind(value: unknown): value is AssessmentKind {
+  return value === "exam" || value === "submission";
+}
+
+function isAssessment(value: unknown): value is Assessment {
+  return isRecord(value) && isAssessmentKind(value.kind) && typeof value.timeZone === "string" &&
+    (value.startTime === null || typeof value.startTime === "string") &&
+    (value.reminderHours === null || isNonnegativeInteger(value.reminderHours));
+}
+
 function isGrade(value: unknown): value is Grade {
   return isRecord(value) && typeof value.id === "string" && typeof value.name === "string" &&
     (value.date === null || (typeof value.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value.date))) &&
     (value.score === null || isPercent(value.score)) && isPercent(value.weight) &&
     (value.link === null || isLink(value.link)) &&
+    (value.assessment == null || isAssessment(value.assessment)) &&
     (value.points === null || (isRecord(value.points) && isNonnegativeInteger(value.points.earned) &&
       isNonnegativeInteger(value.points.max) && value.points.max > 0 && value.points.earned <= value.points.max));
 }
@@ -75,7 +92,7 @@ export const gradesRegistry = {
   get: (id: string) => call("get_course", isDetail, { id }),
   saveCourse: (id: string | null, input: CourseInput) => call("save_course", isCourse, { id, input }),
   removeCourse: (id: string) => action("remove_course", { id }),
-  saveGrade: (courseId: string, id: string | null, input: GradeInput) =>
-    action("save_grade", { courseId, id, input }),
+  saveGrade: (courseId: string, id: string | null, input: GradeInput, assessment?: AssessmentChange) =>
+    action("save_grade", { courseId, id, input, assessment }),
   removeGrade: (courseId: string, id: string) => action("remove_grade", { courseId, id }),
 };

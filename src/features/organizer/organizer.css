@@ -110,3 +110,14 @@
   font-size: 10px;
   white-space: nowrap;
 }
+
+.calendar-day-events [data-assessment="true"],
+.calendar-week-deadlines [data-assessment="true"],
+.calendar-week-meeting[data-assessment="true"] {
+  background: light-dark(#f4e8ce, #473a27);
+  color: light-dark(#674400, #ffd592);
+}
+.calendar-week-meeting[data-assessment="true"] {
+  border-inline-start-color: light-dark(#937129, #d9a957);
+  justify-content: center;
+}

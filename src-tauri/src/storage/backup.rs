@@ -50,6 +50,14 @@ const TABLES: &[(&str, &str)] = &[
     ),
     ("calendar_hidden_courses", "course_id"),
     ("calendar_settings", "id,show_all_courses"),
+    (
+        "grade_assessments",
+        "grade_id,kind,start_time,time_zone,reminder_hours",
+    ),
+    (
+        "course_meeting_exceptions",
+        "meeting_id,original_date,moved_date,start_time,end_time",
+    ),
 ];
 
 #[derive(Serialize)]
@@ -170,6 +178,7 @@ fn tables_for_version(version: u32) -> &'static [(&'static str, &'static str)] {
     match version {
         9 => &TABLES[..11],
         10 | 11 => &TABLES[..15],
+        12 => &TABLES[..18],
         _ => TABLES,
     }
 }
@@ -500,7 +509,7 @@ mod tests {
                     },
                 )?;
                 let course_id = course.id.parse().unwrap();
-                grades::save_grade(
+                grades::save_grade_with_assessment(
                     db,
                     course_id,
                     None,
@@ -512,6 +521,10 @@ mod tests {
                         weight: 3000,
                         target: Some(Target::Project(project_id)),
                     },
+                    Some(serde_json::from_value(serde_json::json!({
+                        "action": "set",
+                        "assessment": { "kind": "exam", "startTime": "14:00", "timeZone": "America/Toronto", "reminderHours": 24 }
+                    })).unwrap()),
                 )?;
                 workspace::save_session(db, None, "Hiver 2027".into(), true)?;
                 let session = workspace::sessions(db)?.sessions[0].id.parse().unwrap();
@@ -531,6 +544,15 @@ mod tests {
                         "weekdays": []
                     }))
                     .unwrap(),
+                )?;
+                let meetings = serde_json::to_value(super::super::meetings::list(db, course_id)?).unwrap();
+                let meeting = meetings[0]["id"].as_str().unwrap().parse().unwrap();
+                super::super::meetings::change_exception(
+                    db, course_id, meeting, "2027-02-20".parse().unwrap(), super::super::meetings::ExceptionChange::Move {
+                        slot: super::super::meetings::MeetingSlot {
+                            date: "2027-02-21".parse().unwrap(), start_time: "15:00".into(), end_time: "16:00".into(),
+                        },
+                    },
                 )?;
                 super::super::meetings::change_selection(
                     db,
@@ -570,11 +592,21 @@ mod tests {
                     project_id.to_string()
                 );
                 assert_eq!(detail.grades[0].date.as_deref(), Some("2027-02-15"));
+                assert_eq!(
+                    detail.grades[0]
+                        .assessment
+                        .as_ref()
+                        .unwrap()
+                        .start_time
+                        .as_deref(),
+                    Some("14:00")
+                );
                 assert!(workspace::sessions(db)?.sessions[0].archived);
                 let meetings =
                     serde_json::to_value(super::super::meetings::list(db, course)?).unwrap();
                 assert_eq!(meetings[0]["format"], "in_person");
                 assert_eq!(meetings[0]["startDate"], "2027-02-20");
+                assert_eq!(meetings[0]["exceptions"][0]["date"], "2027-02-21");
                 let selection =
                     serde_json::to_value(super::super::meetings::selection(db)?).unwrap();
                 assert_eq!(selection["showAll"], false);

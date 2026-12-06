@@ -1,12 +1,12 @@
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params};
 use uuid::Uuid;
 
-use super::storage_error;
+use super::{assessments, storage_error};
 use crate::domain::{
     AppError,
     grades::{
-        Course, CourseDetail, CourseInput, CourseProgress, CourseSummary, FULL_PERCENT, Grade,
-        GradeInput, GradeLink, GradePoints, Target, TargetKind,
+        AssessmentChange, Course, CourseDetail, CourseInput, CourseProgress, CourseSummary,
+        FULL_PERCENT, Grade, GradeInput, GradeLink, GradePoints, Target, TargetKind,
     },
 };
 
@@ -78,8 +78,10 @@ pub fn get(connection: &Connection, id: Uuid) -> Result<CourseDetail, AppError> 
     let grades = {
         let mut statement = tx.prepare(
             "SELECT g.id, g.name, g.score, g.weight, g.project_id, g.milestone_id, g.task_id,
-                    p.name, m.project_id, m.title, t.project_id, t.title, g.points_earned, g.points_max, g.date
+                    p.name, m.project_id, m.title, t.project_id, t.title, g.points_earned, g.points_max, g.date,
+                    a.kind,a.start_time,a.time_zone,a.reminder_hours
              FROM grades g
+             LEFT JOIN grade_assessments a ON a.grade_id=g.id
              LEFT JOIN projects p ON p.id = g.project_id
              LEFT JOIN milestones m ON m.id = g.milestone_id
              LEFT JOIN tasks t ON t.id = g.task_id
@@ -135,6 +137,7 @@ fn read_grade(row: &Row<'_>) -> rusqlite::Result<Grade> {
         score: row.get(2)?,
         weight: row.get(3)?,
         link,
+        assessment: assessments::read(row, 15)?,
     })
 }
 
@@ -174,12 +177,26 @@ pub fn remove_course(connection: &Connection, id: Uuid) -> Result<(), AppError> 
     Ok(())
 }
 
+#[cfg(test)]
 pub fn save_grade(
     connection: &Connection,
     course_id: Uuid,
     id: Option<Uuid>,
     input: GradeInput,
 ) -> Result<(), AppError> {
+    save_grade_with_assessment(connection, course_id, id, input, None)
+}
+
+pub fn save_grade_with_assessment(
+    connection: &Connection,
+    course_id: Uuid,
+    id: Option<Uuid>,
+    input: GradeInput,
+    assessment: Option<AssessmentChange>,
+) -> Result<(), AppError> {
+    if let Some(AssessmentChange::Set { assessment }) = &assessment {
+        assessments::validate(assessment, input.date.as_deref())?;
+    }
     let tx = Transaction::new_unchecked(connection, TransactionBehavior::Immediate)
         .map_err(storage_error)?;
     let course_id = course_id.to_string();
@@ -230,6 +247,9 @@ pub fn save_grade(
         })?;
     if changed == 0 {
         return Err(AppError::GradeMissing);
+    }
+    if let Some(change) = assessment {
+        assessments::save(&tx, &grade_id, change)?;
     }
     tx.commit().map_err(storage_error)
 }

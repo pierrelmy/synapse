@@ -1,3 +1,5 @@
+import { useDateTime } from "../appearance/dateTime";
+import { DateField } from "../../ui/DateTimeInput";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
@@ -41,9 +43,7 @@ export function Inbox() {
             <option value="task">Tâche</option><option value="idea">Idée</option>
           </select>
         </label>
-        <label className="project-field">Échéance facultative
-          <input type="date" value={due} onChange={(event) => setDue(event.target.value)} />
-        </label>
+        <DateField label="Échéance facultative" value={due} onChange={setDue} />
       </div>
       {error && <p className="error-text" role="alert">{error}</p>}
       <div className="form-actions"><button className="button button-primary" disabled={saving}>Capturer</button></div>
@@ -59,6 +59,7 @@ export function Inbox() {
 }
 
 function CaptureRow({ item, projects }: { item: Capture; projects: Project[] }) {
+  const { formatDate } = useDateTime();
   const refresh = useRegistryRefresh();
   const [project, setProject] = useState("");
   const [busy, setBusy] = useState(false);
@@ -66,7 +67,7 @@ function CaptureRow({ item, projects }: { item: Capture; projects: Project[] }) 
   const navigate = useNavigate();
 
   return <li className="hub-row capture-row">
-    <span className="hub-row-name"><strong>{item.title}</strong><small>{item.kind === "task" ? "Tâche" : "Idée"}{item.due ? ` · ${item.due}` : ""}</small></span>
+    <span className="hub-row-name"><strong>{item.title}</strong><small>{item.kind === "task" ? "Tâche" : "Idée"}{item.due ? ` · ${formatDate(item.due)}` : ""}</small></span>
     <form className="hub-actions" onSubmit={async (event) => {
       event.preventDefault();
       setError(""); setBusy(true);

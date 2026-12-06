@@ -1,3 +1,4 @@
+pub mod assessments;
 pub mod attachments;
 pub mod backup;
 pub mod cloud;
@@ -30,6 +31,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../../migrations/010_organization.sql"),
     include_str!("../../migrations/011_grade_dates.sql"),
     include_str!("../../migrations/012_course_meetings.sql"),
+    include_str!("../../migrations/013_assessments_and_meeting_exceptions.sql"),
 ];
 
 pub struct Store {

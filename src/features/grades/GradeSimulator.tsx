@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Calculator } from "lucide-react";
+import { Calculator, ChevronDown, Save } from "lucide-react";
 import { useId, useState } from "react";
 import { fullPercent, gradeScenarios, type CourseDetail, type GradeScenario, type GradeScenarioInput } from "../../api/grades";
 import type { Letter } from "../../api/organizer";
@@ -16,6 +16,27 @@ function parse(raw: string): number | null {
 
 function percentInput(value: number | null) {
   return value === null ? "" : String(value / 100).replace(".", ",");
+}
+
+function SimulatorPercentInput({ id, value, onChange, descriptionId, errorId, placeholder }: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+  descriptionId?: string;
+  errorId: string;
+  placeholder?: string;
+}) {
+  const invalid = Boolean(value.trim()) && parse(value) === null;
+  const description = [descriptionId, invalid ? errorId : undefined].filter(Boolean).join(" ");
+
+  return (
+    <div className="simulator-percent-input">
+      <input id={id} inputMode="decimal" maxLength={6} value={value} placeholder={placeholder}
+        aria-invalid={invalid || undefined} aria-describedby={description || undefined}
+        onChange={(event) => onChange(event.target.value)} />
+      <span aria-hidden="true">%</span>
+    </div>
+  );
 }
 
 export function GradeSimulator({ course, grades, letters }: CourseDetail & { letters: Letter[] }) {
@@ -58,9 +79,9 @@ export function GradeSimulator({ course, grades, letters }: CourseDetail & { let
   const busy = saveScenario.isPending || removeScenario.isPending;
   const scenarioError = scenarios.error ?? saveScenario.error ?? removeScenario.error;
   const id = useId();
+  const errorId = `${id}-percent-error`;
   const pending = grades.filter((grade) => grade.score === null && grade.weight > 0);
-  const assigned = course.progress.assignedWeight;
-  const missingWeight = fullPercent - assigned;
+  const missingWeight = fullPercent - course.progress.assignedWeight;
   let earned = course.progress.earned;
   let remaining = fullPercent - course.progress.scoredWeight;
   let invalid = false;
@@ -77,14 +98,15 @@ export function GradeSimulator({ course, grades, letters }: CourseDetail & { let
   const goal = parse(target);
   const common = parse(assumption);
   const selectedLetter = letters.find((letter) => letter.label === letterGoal && letter.threshold === goal)?.label ?? "";
-  const invalidInput = invalid || (target.trim() !== "" && goal === null) || (assumption.trim() !== "" && common === null);
+  const invalidAssumption = assumption.trim() !== "" && common === null;
+  const invalidInput = invalid || (target.trim() !== "" && goal === null) || invalidAssumption;
+  const canSave = !busy && scenarios.isSuccess && !invalidInput && Boolean(scenarioName.trim()) && !confirmRemoval;
   const needed = goal === null || remaining === 0 ? null : Math.ceil((goal * fullPercent - earned) / remaining);
   const projected = remaining === 0 ? earned : common === null ? null : earned + common * remaining;
   const projectedLetter = projected === null ? undefined : letterFor(letters, projected);
-  const result = goal === null ? "Indique un objectif pour calculer la note nécessaire."
-    : earned >= goal * fullPercent ? "L’objectif est atteint dans ce scénario."
-      : needed === null || needed > fullPercent ? "L’objectif est hors d’atteinte dans ce scénario."
-        : <>Il faudrait une moyenne de <GradePercent units={needed} /> sur les <GradePercent units={remaining} /> restants.</>;
+  const goalReached = goal !== null && earned >= goal * fullPercent;
+  const goalPossible = needed !== null && needed <= fullPercent;
+  const projectedGoalReached = projected !== null && goal !== null && projected >= goal * fullPercent;
 
   function loadScenario(scenario: GradeScenario | undefined) {
     saveScenario.reset();
@@ -103,49 +125,89 @@ export function GradeSimulator({ course, grades, letters }: CourseDetail & { let
 
   return (
     <details className="grade-simulator" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary><Calculator size={17} aria-hidden="true" /> Simulateur de notes</summary>
+      <summary>
+        <span className="simulator-icon"><Calculator size={18} aria-hidden="true" /></span>
+        <span>Simulateur de notes</span>
+        <ChevronDown className="simulator-chevron" size={17} aria-hidden="true" />
+      </summary>
       <div className="simulator-content">
-        <div className="grade-percent-fields">
-          <label className="project-field" htmlFor={`${id}-target`}>Objectif (%)
-            <input id={`${id}-target`} inputMode="decimal" maxLength={6} value={target}
-              onChange={(event) => { setTarget(event.target.value); setLetterGoal(""); }} /></label>
-          {letters.length > 0 && <label className="project-field">Objectif en lettre
-            <select value={selectedLetter} onChange={(event) => {
-              setLetterGoal(event.target.value);
-              const threshold = letters.find((entry) => entry.label === event.target.value)?.threshold;
-              if (threshold !== undefined) setTarget(String(threshold / 100));
-            }}>
-              <option value="">Objectif libre</option>
-              {letters.map((entry) => <option key={entry.label} value={entry.label}>{entry.label}</option>)}
-            </select>
-          </label>}
-          {remaining > 0 && <label className="project-field" htmlFor={`${id}-assumption`}>Résultat supposé sur le reste (%)
-            <input id={`${id}-assumption`} inputMode="decimal" maxLength={6} value={assumption}
-              onChange={(event) => setAssumption(event.target.value)} /></label>}
+        <div className="simulator-workspace">
+          <div className="simulator-settings">
+            <div className="simulator-fields">
+              <div className="project-field">
+                <label htmlFor={`${id}-target`}>Objectif final (%)</label>
+                <SimulatorPercentInput id={`${id}-target`} value={target} errorId={errorId} placeholder="0 à 100"
+                  onChange={(value) => { setTarget(value); setLetterGoal(""); }} />
+              </div>
+              {letters.length > 0 && <div className="project-field">
+                <label htmlFor={`${id}-letter`}>Objectif en lettre</label>
+                <select id={`${id}-letter`} value={selectedLetter} onChange={(event) => {
+                  setLetterGoal(event.target.value);
+                  const threshold = letters.find((entry) => entry.label === event.target.value)?.threshold;
+                  if (threshold !== undefined) setTarget(percentInput(threshold));
+                }}>
+                  <option value="">Objectif libre</option>
+                  {letters.map((entry) => <option key={entry.label} value={entry.label}>
+                    {entry.label} · {percentInput(entry.threshold)} %
+                  </option>)}
+                </select>
+              </div>}
+            </div>
+            {(remaining > 0 || invalidAssumption) && <div className="project-field">
+              <label htmlFor={`${id}-assumption`}>Moyenne supposée sur le reste (%)</label>
+              <SimulatorPercentInput id={`${id}-assumption`} value={assumption} errorId={errorId}
+                descriptionId={`${id}-assumption-help`} placeholder="Facultatif" onChange={setAssumption} />
+              <p className="quiet-text" id={`${id}-assumption-help`}>
+                S’applique à la pondération pour laquelle aucune note n’a été saisie.
+              </p>
+            </div>}
+            {invalidInput && <p className="error-text" id={errorId} role="alert">
+              Saisis des pourcentages entre 0 et 100, avec deux décimales au maximum.
+            </p>}
+          </div>
+          <div className="simulator-results" aria-live="polite" aria-atomic="true">
+            <div className="simulator-result simulator-result-projection">
+              <h3>Note finale projetée</h3>
+              <div className="simulator-result-value">
+                <strong>{invalidInput || projected === null ? "—" : <WeightedPoints earned={projected} />}</strong>
+                {!invalidInput && projectedLetter && <span className="simulator-letter">{projectedLetter}</span>}
+              </div>
+              {!invalidInput && (projected === null ? <p className="quiet-text">Saisis une moyenne pour obtenir une projection.</p> :
+                goal !== null && <p className="quiet-text">{projectedGoalReached ? "Objectif atteint avec cette projection." : "Objectif non atteint avec cette projection."}</p>)}
+            </div>
+            <div className="simulator-result">
+              <h3>Moyenne requise sur le reste</h3>
+              {invalidInput || goal === null ? <>
+                <strong className="simulator-metric">—</strong>
+                {!invalidInput && <p className="quiet-text">Saisis un objectif pour calculer la moyenne requise.</p>}
+              </> : goalReached ? <strong>Objectif déjà atteint</strong> : goalPossible ? <>
+                <strong className="simulator-metric"><GradePercent units={needed} /></strong>
+                <p className="quiet-text">Sur les <GradePercent units={remaining} /> de pondération restants.</p>
+              </> : <strong>Objectif hors d’atteinte</strong>}
+            </div>
+          </div>
         </div>
-        {pending.length > 0 && <div className="grade-percent-fields">
-          {pending.map((grade) => (
-            <label className="project-field" key={grade.id}>{grade.name} · <GradePercent units={grade.weight} />
-              <input aria-label={`Résultat supposé pour ${grade.name}`} inputMode="decimal" maxLength={6}
-                value={individual[grade.id] ?? ""} onChange={(event) => {
-                  const value = event.target.value;
-                  setIndividual((current) => ({ ...current, [grade.id]: value }));
-                }} />
-            </label>
-          ))}
-        </div>}
+        {pending.length > 0 && <section className="simulator-section" aria-labelledby={`${id}-grades-title`}>
+          <h3 id={`${id}-grades-title`}>Notes supposées par évaluation</h3>
+          <ul className="simulator-assessments">
+            {pending.map((grade) => {
+              const inputId = `${id}-grade-${grade.id}`;
+              return (
+                <li className="project-field" key={grade.id}>
+                  <label htmlFor={inputId}>
+                    {grade.name}<small className="quiet-text">Pondération <GradePercent units={grade.weight} /></small>
+                  </label>
+                  <SimulatorPercentInput id={inputId} errorId={errorId} value={individual[grade.id] ?? ""} placeholder="—"
+                    onChange={(value) => setIndividual((current) => ({ ...current, [grade.id]: value }))} />
+                </li>
+              );
+            })}
+          </ul>
+        </section>}
         {missingWeight > 0 && <p className="quiet-text"><GradePercent units={missingWeight} /> de la pondération reste à attribuer.</p>}
-        {invalidInput ? (
-          <p className="error-text" role="alert">Saisis des pourcentages entre 0 et 100, avec deux décimales au maximum.</p>
-        ) : <div className="simulator-result" aria-live="polite">
-          <strong>{projected === null ? result : <>Résultat projeté <WeightedPoints earned={projected} />{projectedLetter && ` · ${projectedLetter}`}</>}</strong>
-          {projected !== null && <span className="quiet-text">
-            {goal === null ? result : projected >= goal * fullPercent ? "Objectif atteint." : "Objectif non atteint."}
-          </span>}
-        </div>}
-        <form className="simulator-scenarios" onSubmit={(event) => {
+        <form className="simulator-section" aria-labelledby={`${id}-scenarios-title`} onSubmit={(event) => {
           event.preventDefault();
-          if (busy || invalidInput || !scenarioName.trim() || confirmRemoval) return;
+          if (!canSave) return;
           removeScenario.reset();
           setStatus("");
           saveScenario.mutate({
@@ -153,34 +215,39 @@ export function GradeSimulator({ course, grades, letters }: CourseDetail & { let
             assumptions: { target: goal, letterGoal: selectedLetter || null, common, individual: individualScores },
           });
         }}>
-          <div className="grade-percent-fields">
-            <label className="project-field">Scénarios du cours
-              <select value={scenarioId ?? ""} disabled={busy || scenarios.isPending} onChange={(event) => {
+          <h3 id={`${id}-scenarios-title`}>Scénarios du cours</h3>
+          <div className="simulator-fields">
+            <div className="project-field">
+              <label htmlFor={`${id}-scenario`}>Scénario à ouvrir</label>
+              <select id={`${id}-scenario`} value={scenarioId ?? ""} disabled={busy || scenarios.isPending} onChange={(event) => {
                 loadScenario(scenarios.data?.find((scenario) => scenario.id === event.target.value));
               }}>
-                <option value="">Nouveau scénario</option>
+                <option value="">{scenarios.isPending ? "Chargement…" : "Nouveau scénario"}</option>
                 {scenarios.data?.map((scenario) => <option key={scenario.id} value={scenario.id}>{scenario.name}</option>)}
               </select>
-            </label>
-            <label className="project-field">Nom du scénario
-              <input required maxLength={160} value={scenarioName} disabled={busy}
+            </div>
+            <div className="project-field">
+              <label htmlFor={`${id}-scenario-name`}>Nom du scénario</label>
+              <input id={`${id}-scenario-name`} required maxLength={160} value={scenarioName} disabled={busy}
                 onChange={(event) => { setScenarioName(event.target.value); setStatus(""); }} />
-            </label>
+            </div>
           </div>
           <div className="grades-actions">
-            <button className="button" type="submit" disabled={busy || !scenarios.isSuccess || invalidInput || !scenarioName.trim() || confirmRemoval}>
-              Enregistrer le scénario
+            <button className="button button-primary" type="submit" disabled={!canSave}>
+              <Save size={15} aria-hidden="true" /> {saveScenario.isPending ? "Enregistrement…" : "Enregistrer le scénario"}
             </button>
             {scenarioId && <button className="button grade-delete" type="button" disabled={busy} onClick={() => {
               setStatus("");
               if (confirmRemoval) removeScenario.mutate(scenarioId);
               else setConfirmRemoval(true);
-            }}>{confirmRemoval ? "Confirmer la suppression" : "Supprimer le scénario"}</button>}
+            }}>{removeScenario.isPending ? "Suppression…" : confirmRemoval ? "Confirmer la suppression" : "Supprimer le scénario"}</button>}
             {confirmRemoval && <button className="button" type="button" disabled={busy}
               onClick={() => setConfirmRemoval(false)}>Annuler</button>}
           </div>
           {status && <p className="quiet-text" role="status">{status}</p>}
           {scenarioError && <p className="error-text" role="alert">{errorMessage(scenarioError)}</p>}
+          {scenarios.isError && <button className="button simulator-retry" type="button" disabled={scenarios.isFetching}
+            onClick={() => void scenarios.refetch()}>Réessayer le chargement</button>}
         </form>
       </div>
     </details>

@@ -169,27 +169,115 @@
   .grade-icon-button { width: 44px; }
 }
 .grade-simulator {
+  container-type: inline-size;
   border: 1px solid var(--line);
   border-radius: var(--panel-radius);
   margin-block-end: 24px;
-  background: var(--quiet);
+  background: var(--surface);
+  box-shadow: var(--panel-shadow);
 }
-.grade-simulator summary {
+.grade-simulator > summary {
   display: flex;
   align-items: center;
-  gap: 9px;
-  min-height: 46px;
-  padding: 9px 15px;
+  gap: 11px;
+  min-height: 58px;
+  padding: 10px clamp(12px, 3cqi, 20px);
+  border-radius: inherit;
   cursor: pointer;
+  font-size: 15px;
   font-weight: 650;
 }
-.grade-simulator summary::-webkit-details-marker { display: none; }
-.grade-simulator summary::after { content: "›"; margin-inline-start: auto; color: var(--muted); }
-.grade-simulator[open] summary::after { transform: rotate(90deg); }
-.simulator-content { display: grid; gap: 13px; padding: 0 15px 15px; }
+.grade-simulator > summary::-webkit-details-marker { display: none; }
+.grade-simulator > summary:hover { background: var(--quiet); }
+.simulator-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius);
+  background: var(--accent-wash);
+  color: var(--accent);
+}
+.simulator-chevron { flex: none; margin-inline-start: auto; color: var(--muted); }
+.grade-simulator[open] .simulator-chevron { transform: rotate(180deg); }
+.simulator-content { display: grid; gap: 18px; padding: 0 clamp(12px, 3cqi, 20px) 18px; }
 .simulator-content p { margin: 0; font-size: 13px; }
-.simulator-result { display: grid; gap: 3px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
-.simulator-scenarios { display: grid; gap: 10px; padding-block-start: 13px; border-block-start: 1px solid var(--line); }
+.simulator-workspace, .simulator-settings, .simulator-results, .simulator-section, .simulator-fields {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  gap: 12px;
+}
+.simulator-workspace { padding-block-start: 16px; border-block-start: 1px solid var(--line); }
+.simulator-fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)); }
+.simulator-content .project-field, .simulator-content .project-field :is(input, select) { min-width: 0; }
+.simulator-percent-input { position: relative; }
+.simulator-percent-input input { padding-inline-end: 32px; font-variant-numeric: tabular-nums; }
+.simulator-percent-input > span {
+  position: absolute;
+  inset-inline-end: 11px;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  font-size: 13px;
+  pointer-events: none;
+}
+.simulator-result {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--quiet);
+  overflow-wrap: anywhere;
+}
+.simulator-result-projection {
+  border-color: color-mix(in srgb, var(--accent), var(--accent-wash) 76%);
+  background: var(--accent-wash);
+}
+.simulator-content h3 { margin: 0; font-size: 14px; font-weight: 650; }
+.simulator-result h3 { color: var(--muted); font-size: 12px; }
+.simulator-result-projection h3 { color: var(--accent); }
+.simulator-result-value { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; }
+.simulator-result-value strong, .simulator-metric {
+  line-height: 1.2;
+  font-size: 25px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.035em;
+}
+.simulator-letter {
+  padding: 2px 7px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 650;
+}
+.simulator-section { padding-block-start: 15px; border-block-start: 1px solid var(--line); }
+.simulator-assessments {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.simulator-assessments > li {
+  grid-template-columns: minmax(0, 1fr) min(40%, 104px);
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 10px;
+}
+.simulator-assessments > li + li { border-block-start: 1px solid var(--line); }
+.simulator-assessments label { overflow-wrap: anywhere; }
+.simulator-assessments small { display: block; font-size: 12px; font-weight: 400; }
+.simulator-retry { justify-self: start; }
+
+@container (min-width: 600px) {
+  .simulator-workspace { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 20px; }
+}
+
 .grade-original-score { display:block; color:var(--muted); font-weight:400; }
 .letter-scale h2 { font-size:16px; }
 .letter-scale-grid {

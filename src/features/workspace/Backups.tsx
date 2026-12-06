@@ -7,6 +7,10 @@ import { AnimatedNumber } from "../../ui/AnimatedNumber";
 import { PageHeading } from "../../ui/PageHeading";
 import "./workspace.css";
 
+function missingAttachments(count: number) {
+  return count === 1 ? "1 pièce jointe manquante" : `${count} pièces jointes manquantes`;
+}
+
 export function Backups() {
   const cache = useQueryClient();
   const [preview, setPreview] = useState<BackupPreview | null>(null);
@@ -44,6 +48,10 @@ export function Backups() {
             ["Documents", preview.documents], ["Pièces jointes incluses", preview.attachments],
           ] as const).map(([label, count]) => <div key={label}><dt>{label}</dt><dd><AnimatedNumber value={count} /></dd></div>)}
         </dl>
+        {preview.missingAttachments > 0 && <p className="error-text">
+          Cette copie de récupération signale {missingAttachments(preview.missingAttachments)}.
+          Les fiches des documents concernés ont été conservées.
+        </p>}
         <p>La restauration remplace les données locales. Synapse crée une copie de récupération avant de les remplacer et met la synchronisation en pause.</p>
         <label className="backup-confirm"><input type="checkbox" checked={confirmed} disabled={busy}
           onChange={(event) => setConfirmed(event.target.checked)} /> Remplacer mes données locales</label>
@@ -53,9 +61,11 @@ export function Backups() {
           })}>Annuler</button>
           <button className="button button-primary" type="button" disabled={busy || !confirmed}
             onClick={() => void run(async () => {
-              await workspace.restoreBackup(preview.token);
+              const outcome = await workspace.restoreBackup(preview.token);
               setPreview(null);
-              setStatus("Sauvegarde restaurée.");
+              setStatus(outcome.missingRecoveryAttachments > 0
+                ? `Sauvegarde restaurée. La copie de récupération créée avant la restauration indique ${missingAttachments(outcome.missingRecoveryAttachments)}.`
+                : "Sauvegarde restaurée.");
               window.dispatchEvent(new Event("synapse-data-changed"));
               await cache.invalidateQueries();
             })}>Restaurer</button>

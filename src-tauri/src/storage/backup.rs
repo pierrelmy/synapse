@@ -1,4 +1,5 @@
 use std::{
+    collections::HashSet,
     fs::{self, File},
     io::{self, BufReader, Read},
     path::{Path, PathBuf},
@@ -72,6 +73,24 @@ pub struct Preview {
     pub grades: u32,
     pub documents: u32,
     pub attachments: u32,
+    pub missing_attachments: u32,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RestoreOutcome {
+    pub missing_recovery_attachments: u32,
+}
+
+#[derive(Clone, Copy)]
+enum ArchiveKind {
+    Export,
+    Recovery,
+}
+
+struct AttachmentManifest {
+    files: Vec<String>,
+    missing: u32,
 }
 
 fn failed(_: impl std::fmt::Debug) -> AppError {
@@ -100,7 +119,7 @@ pub fn export(store: &Store, path: &Path) -> Result<(), AppError> {
     }
     let result = store.access(|db| {
         db.execute("VACUUM INTO ?1", [path_text]).map_err(failed)?;
-        write_archive(path, &root)
+        write_archive(path, &root, ArchiveKind::Export).map(|_| ())
     });
     if result.is_err() {
         let _ = fs::remove_file(path);
@@ -108,7 +127,7 @@ pub fn export(store: &Store, path: &Path) -> Result<(), AppError> {
     result
 }
 
-fn write_archive(path: &Path, root: &Path) -> Result<(), AppError> {
+fn write_archive(path: &Path, root: &Path, kind: ArchiveKind) -> Result<u32, AppError> {
     let mut archive = Connection::open(path).map_err(failed)?;
     archive
         .pragma_update(None, "foreign_keys", true)
@@ -123,16 +142,33 @@ fn write_archive(path: &Path, root: &Path) -> Result<(), AppError> {
          UPDATE cloud_settings SET enabled=0, scope=NULL, last_sync=NULL, device=lower(hex(randomblob(16))) WHERE id=1;
          CREATE TABLE archive_attachments (name TEXT NOT NULL UNIQUE, bytes BLOB NOT NULL) STRICT;",
     ).map_err(failed)?;
+    if matches!(kind, ArchiveKind::Recovery) {
+        tx.execute_batch(
+            "CREATE TABLE archive_missing_attachments (name TEXT PRIMARY KEY) STRICT;",
+        )
+        .map_err(failed)?;
+    }
+    let mut missing = 0;
     for name in attachment_names(&tx)? {
-        let path = root.join(&name);
-        let metadata = fs::symlink_metadata(&path).map_err(failed)?;
-        if !metadata.is_file() || metadata.len() > MAX_ATTACHMENT {
-            return Err(AppError::BackupFailed);
-        }
-        let mut file = File::open(path).map_err(failed)?;
+        let (mut file, size) = match open_attachment(&root.join(&name)) {
+            Ok(attachment) => attachment,
+            Err(error)
+                if matches!(kind, ArchiveKind::Recovery)
+                    && error.kind() == io::ErrorKind::NotFound =>
+            {
+                tx.execute(
+                    "INSERT INTO archive_missing_attachments (name) VALUES (?1)",
+                    [&name],
+                )
+                .map_err(failed)?;
+                missing += 1;
+                continue;
+            }
+            Err(error) => return Err(failed(error)),
+        };
         tx.execute(
             "INSERT INTO archive_attachments(name, bytes) VALUES(?1,?2)",
-            params![name, ZeroBlob(metadata.len())],
+            params![name, ZeroBlob(size)],
         )
         .map_err(failed)?;
         let mut blob = tx
@@ -144,7 +180,7 @@ fn write_archive(path: &Path, root: &Path) -> Result<(), AppError> {
                 false,
             )
             .map_err(failed)?;
-        if io::copy(&mut file, &mut blob).map_err(failed)? != metadata.len() {
+        if io::copy(&mut file, &mut blob).map_err(failed)? != size {
             return Err(AppError::BackupFailed);
         }
     }
@@ -152,7 +188,16 @@ fn write_archive(path: &Path, root: &Path) -> Result<(), AppError> {
     drop(archive);
     File::open(path)
         .and_then(|file| file.sync_all())
-        .map_err(failed)
+        .map_err(failed)?;
+    Ok(missing)
+}
+
+fn open_attachment(path: &Path) -> io::Result<(File, u64)> {
+    let metadata = fs::symlink_metadata(path)?;
+    if !metadata.is_file() || metadata.len() > MAX_ATTACHMENT {
+        return Err(io::Error::from(io::ErrorKind::InvalidData));
+    }
+    Ok((File::open(path)?, metadata.len()))
 }
 
 fn attachment_names(db: &Connection) -> Result<Vec<String>, AppError> {
@@ -175,6 +220,54 @@ fn attachment_names(db: &Connection) -> Result<Vec<String>, AppError> {
                 .map_err(invalid)
         })
         .collect()
+}
+
+fn attachment_manifest(db: &Connection) -> Result<AttachmentManifest, AppError> {
+    let mut expected: HashSet<_> = attachment_names(db)?.into_iter().collect();
+    let mut statement = db
+        .prepare("SELECT name, typeof(bytes), length(bytes) FROM archive_attachments")
+        .map_err(invalid)?;
+    let mut rows = statement.query([]).map_err(invalid)?;
+    let mut files = Vec::new();
+    while let Some(row) = rows.next().map_err(invalid)? {
+        let name: String = row.get(0).map_err(invalid)?;
+        let kind: String = row.get(1).map_err(invalid)?;
+        let size: i64 = row.get(2).map_err(invalid)?;
+        let size = u64::try_from(size).map_err(invalid)?;
+        if !expected.remove(&name) || kind != "blob" || size > MAX_ATTACHMENT {
+            return Err(AppError::BackupInvalid);
+        }
+        files.push(name);
+    }
+    let marker: Option<String> = db
+        .query_row(
+            "SELECT type FROM sqlite_schema WHERE name='archive_missing_attachments'",
+            [],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(invalid)?;
+    let mut missing = 0;
+    if let Some(kind) = marker {
+        if kind != "table" {
+            return Err(AppError::BackupInvalid);
+        }
+        let mut statement = db
+            .prepare("SELECT name FROM archive_missing_attachments")
+            .map_err(invalid)?;
+        let mut rows = statement.query([]).map_err(invalid)?;
+        while let Some(row) = rows.next().map_err(invalid)? {
+            let name: String = row.get(0).map_err(invalid)?;
+            if !expected.remove(&name) {
+                return Err(AppError::BackupInvalid);
+            }
+            missing += 1;
+        }
+    }
+    if !expected.is_empty() {
+        return Err(AppError::BackupInvalid);
+    }
+    Ok(AttachmentManifest { files, missing })
 }
 
 fn tables_for_version(version: u32) -> &'static [(&'static str, &'static str)] {
@@ -241,34 +334,23 @@ pub fn stage(store: &Store, source: &Path) -> Result<Preview, AppError> {
         }
         file.sync_all().map_err(failed)?;
         let archive = open_archive(&path)?;
-        let attachments = attachment_names(&archive)?.len() as u32;
-        let (projects, courses, grades, documents, blobs): (u32, u32, u32, u32, u32) = archive
+        let manifest = attachment_manifest(&archive)?;
+        let (projects, courses, grades, documents): (u32, u32, u32, u32) = archive
             .query_row(
                 "SELECT (SELECT count(*) FROM projects), (SELECT count(*) FROM courses),
-                    (SELECT count(*) FROM grades), (SELECT count(*) FROM documents),
-                    (SELECT count(*) FROM archive_attachments)",
+                    (SELECT count(*) FROM grades), (SELECT count(*) FROM documents)",
                 [],
-                |row| {
-                    Ok((
-                        row.get(0)?,
-                        row.get(1)?,
-                        row.get(2)?,
-                        row.get(3)?,
-                        row.get(4)?,
-                    ))
-                },
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
             )
             .map_err(invalid)?;
-        if attachments != blobs {
-            return Err(AppError::BackupInvalid);
-        }
         Ok(Preview {
             token,
             projects,
             courses,
             grades,
             documents,
-            attachments,
+            attachments: u32::try_from(manifest.files.len()).map_err(invalid)?,
+            missing_attachments: manifest.missing,
         })
     })();
     if result.is_err() {
@@ -289,9 +371,10 @@ pub fn discard(store: &Store, token: Uuid) -> Result<(), AppError> {
     }
 }
 
-pub fn restore(store: &Store, token: Uuid) -> Result<(), AppError> {
+pub fn restore(store: &Store, token: Uuid) -> Result<RestoreOutcome, AppError> {
     let path = staged_path(store, token)?;
     let archive = open_archive(&path)?;
+    let manifest = attachment_manifest(&archive)?;
     // A recovery copy is made before the replacement and kept inside the app's data directory.
     let safety = directory(store)?.join(format!(
         "avant-restauration-{}.synapsebackup",
@@ -307,15 +390,24 @@ pub fn restore(store: &Store, token: Uuid) -> Result<(), AppError> {
             [safety.to_str().ok_or(AppError::BackupFailed)?],
         )
         .map_err(failed)?;
-        write_archive(&safety, &root)?;
-        for name in attachment_names(&archive)? {
-            install_attachment(&archive, &root, &name, &mut installed)?;
+        let missing_recovery_attachments =
+            match write_archive(&safety, &root, ArchiveKind::Recovery) {
+                Ok(missing) => missing,
+                Err(error) => {
+                    let _ = fs::remove_file(&safety);
+                    return Err(error);
+                }
+            };
+        for name in &manifest.files {
+            install_attachment(&archive, &root, name, &mut installed)?;
         }
         db.pragma_update(None, "trusted_schema", false)
             .map_err(failed)?;
         let restored = replace_rows(db, &path);
         let _ = db.pragma_update(None, "trusted_schema", true);
-        restored
+        restored.map(|()| RestoreOutcome {
+            missing_recovery_attachments,
+        })
     });
     if result.is_err() {
         for path in installed {
@@ -324,7 +416,7 @@ pub fn restore(store: &Store, token: Uuid) -> Result<(), AppError> {
         return result;
     }
     let _ = discard(store, token);
-    Ok(())
+    result
 }
 
 fn install_attachment(
@@ -691,7 +783,7 @@ mod tests {
         )
         .unwrap();
         drop(db);
-        write_archive(&archive, &temp.0).unwrap();
+        write_archive(&archive, &temp.0, ArchiveKind::Export).unwrap();
         let destination = temp.store("destination");
         let preview = stage(&destination, &archive).unwrap();
         restore(&destination, preview.token).unwrap();
@@ -715,7 +807,7 @@ mod tests {
         )
         .unwrap();
         drop(db);
-        write_archive(&archive, &temp.0).unwrap();
+        write_archive(&archive, &temp.0, ArchiveKind::Export).unwrap();
         let destination = temp.store("destination");
         let preview = stage(&destination, &archive).unwrap();
         restore(&destination, preview.token).unwrap();
@@ -728,5 +820,93 @@ mod tests {
                 "showAll": false, "hidden": [], "view": "month", "sessionId": null, "projectId": null,
             })
         );
+    }
+
+    #[test]
+    fn restores_a_complete_archive_when_a_local_attachment_is_missing() {
+        let temp = Temp::new();
+        let store = temp.store("workspace");
+        let project_id = project(&store, "Analyse");
+        let source = temp.0.join("Notes.txt");
+        let second_source = temp.0.join("Brouillon.txt");
+        fs::write(&source, "Fichier d’origine").unwrap();
+        fs::write(&second_source, "Fichier toujours présent").unwrap();
+        let document_id = attachments::import(&store, project_id, &source)
+            .unwrap()
+            .summary
+            .id
+            .parse()
+            .unwrap();
+        let second_id = attachments::import(&store, project_id, &second_source)
+            .unwrap()
+            .summary
+            .id
+            .parse()
+            .unwrap();
+        let local = attachments::path_for_open(&store, project_id, document_id).unwrap();
+
+        let archive = temp.0.join("complète.synapsebackup");
+        export(&store, &archive).unwrap();
+        fs::remove_file(&local).unwrap();
+        let incomplete = temp.0.join("incomplète.synapsebackup");
+        assert!(export(&store, &incomplete).is_err());
+        assert!(!incomplete.exists());
+
+        let preview = stage(&store, &archive).unwrap();
+        assert_eq!((preview.attachments, preview.missing_attachments), (2, 0));
+        let outcome = restore(&store, preview.token).unwrap();
+        assert_eq!(outcome.missing_recovery_attachments, 1);
+        assert_eq!(fs::read_to_string(&local).unwrap(), "Fichier d’origine");
+
+        let recovery = fs::read_dir(directory(&store).unwrap())
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .find(|path| {
+                path.file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .starts_with("avant-restauration-")
+            })
+            .unwrap();
+        let fresh = temp.store("recovered");
+        let preview = stage(&fresh, &recovery).unwrap();
+        assert_eq!(
+            (
+                preview.documents,
+                preview.attachments,
+                preview.missing_attachments
+            ),
+            (2, 1, 1)
+        );
+        restore(&fresh, preview.token).unwrap();
+        assert!(
+            fresh
+                .access(|db| super::super::documents::get(db, project_id, document_id))
+                .is_ok()
+        );
+        assert!(matches!(
+            attachments::path_for_open(&fresh, project_id, document_id),
+            Err(AppError::FileMissing)
+        ));
+        let available = attachments::path_for_open(&fresh, project_id, second_id).unwrap();
+        assert_eq!(
+            fs::read_to_string(available).unwrap(),
+            "Fichier toujours présent"
+        );
+
+        // Undeclared missing files in a damaged archive remain an error.
+        fs::copy(&archive, &incomplete).unwrap();
+        let broken = Connection::open(&incomplete).unwrap();
+        broken
+            .execute(
+                "DELETE FROM archive_attachments WHERE name=?1",
+                [local.file_name().unwrap().to_str().unwrap()],
+            )
+            .unwrap();
+        drop(broken);
+        assert!(matches!(
+            stage(&fresh, &incomplete),
+            Err(AppError::BackupInvalid)
+        ));
     }
 }

@@ -10,7 +10,9 @@ export type Member = { id: string; name: string; sessionId: string | null; kind:
 type Sessions = { sessions: Session[]; members: Member[] };
 export type BackupPreview = {
   token: string; projects: number; courses: number; grades: number; documents: number; attachments: number;
+  missingAttachments: number;
 };
+type BackupRestoreOutcome = { missingRecoveryAttachments: number };
 
 const string = (value: unknown) => typeof value === "string";
 const count = (value: unknown): value is number =>
@@ -27,7 +29,7 @@ const isMember = (v: unknown): v is Member => isRecord(v) && string(v.id) && str
 const isSessions = (v: unknown): v is Sessions => isRecord(v) &&
   Array.isArray(v.sessions) && v.sessions.every(isSession) && Array.isArray(v.members) && v.members.every(isMember);
 const isPreview = (v: unknown): v is BackupPreview => isRecord(v) && string(v.token) &&
-  [v.projects, v.courses, v.grades, v.documents, v.attachments].every(count);
+  [v.projects, v.courses, v.grades, v.documents, v.attachments, v.missingAttachments].every(count);
 
 export const workspace = {
   deadlines: () => call("workspace_deadlines", (v): v is Deadline[] => Array.isArray(v) && v.every(isDeadline)),
@@ -41,7 +43,8 @@ export const workspace = {
   exportBackup: () => call("export_backup", (v): v is boolean => typeof v === "boolean"),
   inspectBackup: () => call("inspect_backup", (v): v is BackupPreview | null => v === null || isPreview(v)),
   discardBackup: (token: string) => action("discard_backup", { token }),
-  restoreBackup: (token: string) => action("restore_backup", { token }),
+  restoreBackup: (token: string) => call("restore_backup", (value): value is BackupRestoreOutcome =>
+    isRecord(value) && count(value.missingRecoveryAttachments), { token }),
 };
 
 export const deadlinePath = (item: Pick<Deadline, "id" | "projectId" | "kind">) =>

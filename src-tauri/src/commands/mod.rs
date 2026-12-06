@@ -649,11 +649,14 @@ pub async fn discard_backup(registry: Registry<'_>, token: Uuid) -> Result<(), A
 }
 
 #[tauri::command]
-pub async fn restore_backup(registry: Registry<'_>, token: Uuid) -> Result<(), AppError> {
+pub async fn restore_backup(
+    registry: Registry<'_>,
+    token: Uuid,
+) -> Result<backup::RestoreOutcome, AppError> {
     with_store(registry, move |store| {
-        backup::restore(store, token)?;
+        let outcome = backup::restore(store, token)?;
         let _ = platform::reminders::refresh(store);
-        Ok(())
+        Ok(outcome)
     })
     .await
 }

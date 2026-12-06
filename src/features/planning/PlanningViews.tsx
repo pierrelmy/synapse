@@ -1,9 +1,11 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useDateTime } from "../appearance/dateTime";
 import { CalendarDays, ChartGantt, Flag, GripVertical, Kanban, List, ListChecks, Plus } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { isStatus, planning, statusLabels, statuses, type Milestone, type Status, type Task } from "../../api/planning";
 import { errorMessage } from "../../api/registry";
+import { isPlanningMode, viewPreferences, type PlanningMode } from "../../api/viewPreferences";
 import { announceUndo, useRegistryRefresh } from "../organizer/Actions";
 import { useDependencies } from "../organizer/Dependencies";
 import { AnimatedNumber } from "../../ui/AnimatedNumber";
@@ -19,8 +21,10 @@ export function planningPath(projectId: string, section: Section) {
 }
 
 export function planningViewSearch(view: string | null) {
-  return view === "kanban" || view === "gantt" ? `?vue=${view}` : "";
+  return isPlanningMode(view) ? `?vue=${view}` : "";
 }
+
+const planningViewKey = (projectId: string, section: Section) => ["planning-view", projectId, section];
 
 export function MilestoneProgress({ milestone }: { milestone: Milestone }) {
   if (!milestone.taskCount) return <span className="quiet-text">Aucune tâche rattachée</span>;
@@ -107,17 +111,31 @@ export function PlanningView({ section }: { section: Section }) {
   const refresh = useRegistryRefresh();
   const dependencies = useDependencies(project.id, section === "taches");
   const [parameters, setParameters] = useSearchParams();
+  const cache = useQueryClient();
+  const scope = { projectId: project.id, section };
+  const savedView = useQuery({
+    queryKey: planningViewKey(project.id, section), queryFn: () => viewPreferences.planningView(scope),
+    networkMode: "always", staleTime: Infinity, retry: false,
+  });
+  const updateView = useMutation({
+    mutationFn: viewPreferences.setPlanningView,
+    networkMode: "always",
+    onSuccess: (view, { projectId, section }) => cache.setQueryData(planningViewKey(projectId, section), view),
+  });
   const [dragged, setDragged] = useState<string>();
   const [over, setOver] = useState<Status>();
   const [announcement, setAnnouncement] = useState("");
   const [restoreFocus, setRestoreFocus] = useState<string>();
-  const view = parameters.get("vue");
+  const viewOverride = parameters.get("vue");
+  const changingView = updateView.isPending && updateView.variables.projectId === project.id && updateView.variables.section === section;
+  const view = isPlanningMode(viewOverride) ? viewOverride : changingView ? updateView.variables?.view : savedView.data;
   const board = view === "kanban";
   const gantt = view === "gantt";
   const base = planningPath(project.id, section);
   const isTasks = section === "taches";
   const title = isTasks ? "Tâches" : "Jalons";
-  const search = planningViewSearch(view);
+  const search = planningViewSearch(viewOverride);
+  const viewError = updateView.error ?? savedView.error;
   const entries = query.data && !gantt
     ? (isTasks
       ? taskEntries(query.data.tasks, query.data.milestones, !board)
@@ -134,6 +152,15 @@ export function PlanningView({ section }: { section: Section }) {
     if (!restoreFocus) return;
     document.getElementById(`status-${restoreFocus}`)?.focus();
   }, [restoreFocus]);
+
+  function selectView(view: PlanningMode) {
+    updateView.mutate({ ...scope, view });
+    if (parameters.has("vue")) {
+      const next = new URLSearchParams(parameters);
+      next.delete("vue");
+      setParameters(next, { replace: true });
+    }
+  }
 
   async function move(entry: Entry, status: Status, fromSelect = false) {
     if (entry.status === status || mutation.isPending) return;
@@ -196,17 +223,21 @@ export function PlanningView({ section }: { section: Section }) {
         </Link>
       </PageHeading>
       <div className="planning-toolbar" role="group" aria-label="Mode d’affichage">
-        <button className="button" aria-pressed={!board && !gantt} type="button" onClick={() => setParameters({}, { replace: true })}>
+        <button className="button" aria-pressed={!board && !gantt} type="button"
+          disabled={savedView.isFetching || changingView} onClick={() => selectView("list")}>
           <List size={15} aria-hidden="true" /> Liste
         </button>
-        <button className="button" aria-pressed={board} type="button" onClick={() => setParameters({ vue: "kanban" }, { replace: true })}>
+        <button className="button" aria-pressed={board} type="button"
+          disabled={savedView.isFetching || changingView} onClick={() => selectView("kanban")}>
           <Kanban size={15} aria-hidden="true" /> Kanban
         </button>
-        <button className="button" aria-pressed={gantt} type="button" onClick={() => setParameters({ vue: "gantt" }, { replace: true })}>
+        <button className="button" aria-pressed={gantt} type="button"
+          disabled={savedView.isFetching || changingView} onClick={() => selectView("gantt")}>
           <ChartGantt size={15} aria-hidden="true" /> Gantt
         </button>
       </div>
       <p className="planning-feedback" role="status">{announcement}</p>
+      {viewError && <p className="error-text" role="alert">{errorMessage(viewError)}</p>}
       {mutation.isError && <p className="error-text" role="alert">{errorMessage(mutation.error)}</p>}
       {query.isError && <PlanningReadError error={query.error} retry={() => void query.refetch()} />}
       {query.isPending && <p className="quiet-text" role="status">Chargement…</p>}

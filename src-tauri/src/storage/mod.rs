@@ -3,12 +3,14 @@ pub mod attachments;
 pub mod backup;
 pub mod cloud;
 pub mod documents;
+pub mod grade_scenarios;
 pub mod grades;
 pub mod meetings;
 pub mod organizer;
 pub mod planning;
 pub mod reports;
 pub(crate) mod sync;
+pub mod view_preferences;
 pub mod workspace;
 
 use std::{fs, path::PathBuf, sync::Mutex, time::Duration};
@@ -33,6 +35,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../../migrations/012_course_meetings.sql"),
     include_str!("../../migrations/013_assessments_and_meeting_exceptions.sql"),
     include_str!("../../migrations/014_calendar_view_filters.sql"),
+    include_str!("../../migrations/015_view_preferences_and_scenarios.sql"),
 ];
 
 pub struct Store {

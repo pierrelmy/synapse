@@ -63,6 +63,9 @@ const TABLES: &[(&str, &str)] = &[
         "course_meeting_exceptions",
         "meeting_id,original_date,moved_date,start_time,end_time",
     ),
+    ("course_view_preferences", "course_id,grade_sort"),
+    ("planning_view_preferences", "project_id,section,view"),
+    ("grade_scenarios", "id,course_id,name,assumptions"),
 ];
 
 #[derive(Serialize)]
@@ -298,6 +301,7 @@ fn tables_for_version(version: u32) -> &'static [(&'static str, &'static str)] {
         9 => &TABLES[..11],
         10 | 11 => &TABLES[..15],
         12 => &TABLES[..18],
+        13 | 14 => &TABLES[..20],
         _ => TABLES,
     }
 }
@@ -612,7 +616,7 @@ mod tests {
             grades::{CourseInput, GradeInput, Target},
         },
         storage::{
-            attachments, create_project, get_project, grades,
+            attachments, create_project, get_project, grade_scenarios, grades, view_preferences,
             workspace::{self, MemberKind},
         },
     };
@@ -825,6 +829,58 @@ mod tests {
                     .to_string_lossy()
                     .starts_with("avant-restauration"))
         );
+    }
+
+    #[test]
+    fn restores_view_preferences_and_saved_grade_scenarios() {
+        let temp = Temp::new();
+        let source = temp.store("source");
+        let project_id = project(&source, "Projet");
+        let (course_id, scenario_id) = source.access(|db| {
+            let course = grades::save_course(db, None, CourseInput {
+                name: "Analyse".into(), pass_threshold: None,
+            })?;
+            let course_id = course.id.parse().unwrap();
+            assert_eq!(view_preferences::grade_sort(db, course_id)?, "name-asc");
+            assert_eq!(view_preferences::planning_view(db, project_id, "taches")?, "list");
+            view_preferences::set_grade_sort(db, course_id, "date-desc".into())?;
+            view_preferences::set_planning_view(db, project_id, "taches", "kanban".into())?;
+            view_preferences::set_planning_view(db, project_id, "jalons", "gantt".into())?;
+            let scenario = grade_scenarios::save(db, course_id, None, serde_json::from_value(serde_json::json!({
+                "name": "Objectif A", "assumptions": {"target": 8500, "letterGoal": "A", "common": 9000, "individual": {}}
+            })).unwrap())?;
+            Ok((course_id, scenario.id))
+        }).unwrap();
+        drop(source);
+        let archive = temp.0.join("préférences.synapsebackup");
+        export(&temp.store("source"), &archive, TEST_VERSION).unwrap();
+        let destination = temp.store("destination");
+        let preview = stage(&destination, &archive).unwrap();
+        restore(&destination, preview.token, TEST_VERSION).unwrap();
+        destination
+            .access(|db| {
+                assert_eq!(view_preferences::grade_sort(db, course_id)?, "date-desc");
+                assert_eq!(
+                    view_preferences::planning_view(db, project_id, "taches")?,
+                    "kanban"
+                );
+                assert_eq!(
+                    view_preferences::planning_view(db, project_id, "jalons")?,
+                    "gantt"
+                );
+                let scenarios = grade_scenarios::list(db, course_id)?;
+                assert_eq!(scenarios.len(), 1);
+                assert_eq!(scenarios[0].id, scenario_id);
+                assert_eq!(scenarios[0].input.name, "Objectif A");
+                assert_eq!(scenarios[0].input.assumptions.target, Some(8500));
+                assert_eq!(
+                    scenarios[0].input.assumptions.letter_goal.as_deref(),
+                    Some("A")
+                );
+                assert_eq!(scenarios[0].input.assumptions.common, Some(9000));
+                Ok(())
+            })
+            .unwrap();
     }
 
     #[test]

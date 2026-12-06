@@ -32,6 +32,11 @@ export type Assessment = {
 export type AssessmentChange = { action: "set"; assessment: Assessment } | { action: "remove" };
 export type Grade = Omit<GradeInput, "target"> & { id: string; link: GradeLink | null; assessment?: Assessment | null };
 export type CourseDetail = { course: CourseSummary; grades: Grade[] };
+export type GradeScenarioInput = {
+  name: string;
+  assumptions: { target: number | null; letterGoal: string | null; common: number | null; individual: Record<string, number> };
+};
+export type GradeScenario = GradeScenarioInput & { id: string };
 
 function isPercent(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= fullPercent;
@@ -85,6 +90,21 @@ function isDetail(value: unknown): value is CourseDetail {
   return isRecord(value) && isCourseSummary(value.course) &&
     Array.isArray(value.grades) && value.grades.every(isGrade);
 }
+
+function isScenario(value: unknown): value is GradeScenario {
+  if (!isRecord(value) || typeof value.id !== "string" || typeof value.name !== "string" || !isRecord(value.assumptions)) return false;
+  const { target, common, letterGoal, individual } = value.assumptions;
+  return (target === null || isPercent(target)) && (common === null || isPercent(common)) &&
+    (letterGoal === null || typeof letterGoal === "string") && isRecord(individual) && Object.values(individual).every(isPercent);
+}
+
+export const gradeScenarios = {
+  list: (courseId: string) => call("list_grade_scenarios", (value): value is GradeScenario[] =>
+    Array.isArray(value) && value.every(isScenario), { courseId }),
+  save: (courseId: string, id: string | null, input: GradeScenarioInput) =>
+    call("save_grade_scenario", isScenario, { courseId, id, input }),
+  remove: (courseId: string, id: string) => action("remove_grade_scenario", { courseId, id }),
+};
 
 export const gradesRegistry = {
   list: () => call("list_courses", (value): value is CourseSummary[] =>

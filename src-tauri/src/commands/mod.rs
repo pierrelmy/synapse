@@ -93,6 +93,86 @@ pub async fn update_preferences(
     .await
 }
 
+use crate::storage::{grade_scenarios, view_preferences};
+
+#[tauri::command]
+pub async fn get_grade_sort(registry: Registry<'_>, course_id: Uuid) -> Result<String, AppError> {
+    access(registry, move |db| {
+        view_preferences::grade_sort(db, course_id)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn set_grade_sort(
+    registry: Registry<'_>,
+    course_id: Uuid,
+    sort: String,
+) -> Result<String, AppError> {
+    access(registry, move |db| {
+        view_preferences::set_grade_sort(db, course_id, sort)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn get_planning_view(
+    registry: Registry<'_>,
+    project_id: Uuid,
+    section: String,
+) -> Result<String, AppError> {
+    access(registry, move |db| {
+        view_preferences::planning_view(db, project_id, &section)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn set_planning_view(
+    registry: Registry<'_>,
+    project_id: Uuid,
+    section: String,
+    view: String,
+) -> Result<String, AppError> {
+    access(registry, move |db| {
+        view_preferences::set_planning_view(db, project_id, &section, view)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn list_grade_scenarios(
+    registry: Registry<'_>,
+    course_id: Uuid,
+) -> Result<Vec<grade_scenarios::Scenario>, AppError> {
+    access(registry, move |db| grade_scenarios::list(db, course_id)).await
+}
+
+#[tauri::command]
+pub async fn save_grade_scenario(
+    registry: Registry<'_>,
+    course_id: Uuid,
+    id: Option<Uuid>,
+    input: grade_scenarios::ScenarioInput,
+) -> Result<grade_scenarios::Scenario, AppError> {
+    access(registry, move |db| {
+        grade_scenarios::save(db, course_id, id, input)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn remove_grade_scenario(
+    registry: Registry<'_>,
+    course_id: Uuid,
+    id: Uuid,
+) -> Result<(), AppError> {
+    access(registry, move |db| {
+        grade_scenarios::remove(db, course_id, id)
+    })
+    .await
+}
+
 use crate::{
     domain::documents::{Document, DocumentInput, DocumentSummary},
     storage::{attachments, documents},

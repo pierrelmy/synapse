@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookOpen, ChevronRight, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -6,6 +6,7 @@ import {
   assessmentLabels, fullPercent, gradesRegistry, type CourseSummary as Summary, type CourseDetail, type Grade, type GradeLink,
 } from "../../api/grades";
 import { errorMessage } from "../../api/registry";
+import { isGradeSortOrder, viewPreferences, type GradeSortOrder } from "../../api/viewPreferences";
 import { PageHeading } from "../../ui/PageHeading";
 import { minutesFromTime, useDateTime } from "../appearance/dateTime";
 import { BackLink } from "../projects/ProjectNavigation";
@@ -21,16 +22,16 @@ const detailKey = (id: string) => ["course", id];
 const gradeNameOrder = new Intl.Collator("fr-CA", { sensitivity: "base", numeric: true });
 
 type GradeSortField = "name" | "score" | "date" | "weight";
-type GradeSort = { label: string; field: GradeSortField; direction: 1 | -1 };
+type GradeSort = { value: GradeSortOrder; label: string; field: GradeSortField; direction: 1 | -1 };
 const gradeSortOptions: GradeSort[] = [
-  { label: "Nom (A à Z)", field: "name", direction: 1 },
-  { label: "Nom (Z à A)", field: "name", direction: -1 },
-  { label: "Résultat décroissant", field: "score", direction: -1 },
-  { label: "Résultat croissant", field: "score", direction: 1 },
-  { label: "Date (plus récente d’abord)", field: "date", direction: -1 },
-  { label: "Date (plus ancienne d’abord)", field: "date", direction: 1 },
-  { label: "Pondération décroissante", field: "weight", direction: -1 },
-  { label: "Pondération croissante", field: "weight", direction: 1 },
+  { value: "name-asc", label: "Nom (A à Z)", field: "name", direction: 1 },
+  { value: "name-desc", label: "Nom (Z à A)", field: "name", direction: -1 },
+  { value: "score-desc", label: "Résultat décroissant", field: "score", direction: -1 },
+  { value: "score-asc", label: "Résultat croissant", field: "score", direction: 1 },
+  { value: "date-desc", label: "Date (plus récente d’abord)", field: "date", direction: -1 },
+  { value: "date-asc", label: "Date (plus ancienne d’abord)", field: "date", direction: 1 },
+  { value: "weight-desc", label: "Pondération décroissante", field: "weight", direction: -1 },
+  { value: "weight-asc", label: "Pondération croissante", field: "weight", direction: 1 },
 ];
 
 function compareGrades(a: Grade, b: Grade, { field, direction }: GradeSort): number {
@@ -152,9 +153,19 @@ function CourseContent({ detail: { course, grades } }: { detail: CourseDetail })
   const letters = scales.data ?? [];
   const finalLetter = course.progress.scoredWeight === fullPercent ? letterFor(letters, course.progress.earned) : undefined;
   const [removal, setRemoval] = useState<Removal | null>(null);
-  const [sortIndex, setSortIndex] = useState(0);
+  const sortKey = ["grade-sort", course.id];
+  const savedSort = useQuery({
+    queryKey: sortKey, queryFn: () => viewPreferences.gradeSort(course.id), networkMode: "always", staleTime: Infinity, retry: false,
+  });
+  const updateSort = useMutation({
+    mutationFn: (sort: GradeSortOrder) => viewPreferences.setGradeSort(course.id, sort),
+    networkMode: "always",
+    onSuccess: (sort) => cache.setQueryData(sortKey, sort),
+  });
   const sortId = useId();
-  const sort = gradeSortOptions[sortIndex];
+  const sortValue = updateSort.isPending ? updateSort.variables : savedSort.data;
+  const sort = gradeSortOptions.find((option) => option.value === sortValue) ?? gradeSortOptions[0];
+  const sortError = updateSort.error ?? savedSort.error;
   const sortedGrades = [...grades].sort((a, b) => compareGrades(a, b, sort));
 
   async function refreshCourse() {
@@ -204,14 +215,19 @@ function CourseContent({ detail: { course, grades } }: { detail: CourseDetail })
           <div className="grades-actions">
             {grades.length > 1 && <div className="project-field grade-sort">
               <label htmlFor={sortId}>Trier par</label>
-              <select id={sortId} value={sortIndex} onChange={(event) => setSortIndex(Number(event.target.value))}>
-                {gradeSortOptions.map(({ label }, index) => <option key={label} value={index}>{label}</option>)}
+              <select id={sortId} value={sort.value} disabled={savedSort.isFetching || updateSort.isPending}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  if (isGradeSortOrder(value)) updateSort.mutate(value);
+                }}>
+                {gradeSortOptions.map(({ label, value }) => <option key={value} value={value}>{label}</option>)}
               </select>
             </div>}
             <button className="button button-primary" type="button" disabled={Boolean(editor)}
               onClick={() => setEditor("new-assessment")}><Plus size={15} aria-hidden="true" /> Ajouter une évaluation</button>
           </div>
         </div>
+        {grades.length > 1 && sortError && <p className="error-text" role="alert">{errorMessage(sortError)}</p>}
         {(editor === "new-assessment" || editingGrade) && <AssessmentForm
           key={editingGrade?.id ?? "new-assessment"} grade={editingGrade}
           focusResult={Boolean(assessmentId && editingGrade?.id === assessmentId)}

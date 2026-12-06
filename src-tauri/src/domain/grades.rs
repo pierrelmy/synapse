@@ -169,7 +169,7 @@ impl GradeInput {
     }
 }
 
-fn validate_name(name: &str) -> Result<String, AppError> {
+pub(crate) fn validate_name(name: &str) -> Result<String, AppError> {
     let name = name.trim();
     if name.is_empty() || name.chars().count() > 160 || name.chars().any(char::is_control) {
         return Err(AppError::Validation {
@@ -180,7 +180,7 @@ fn validate_name(name: &str) -> Result<String, AppError> {
     Ok(name.to_owned())
 }
 
-fn validate_percent(value: Option<u32>, field: &'static str) -> Result<(), AppError> {
+pub(crate) fn validate_percent(value: Option<u32>, field: &'static str) -> Result<(), AppError> {
     if value.is_some_and(|value| value > FULL_PERCENT) {
         return Err(AppError::Validation {
             field,

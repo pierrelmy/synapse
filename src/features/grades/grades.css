@@ -189,6 +189,7 @@
 .simulator-content { display: grid; gap: 13px; padding: 0 15px 15px; }
 .simulator-content p { margin: 0; font-size: 13px; }
 .simulator-result { display: grid; gap: 3px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.simulator-scenarios { display: grid; gap: 10px; padding-block-start: 13px; border-block-start: 1px solid var(--line); }
 .grade-original-score { display:block; color:var(--muted); font-weight:400; }
 .letter-scale h2 { font-size:16px; }
 .letter-scale-grid {

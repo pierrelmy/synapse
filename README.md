@@ -8,8 +8,8 @@ Application macOS de gestion de projets, de cours et de documents, conçue pour 
 
 - **Planification** : projets, tâches, dépendances, jalons et rappels, avec des vues calendrier, Kanban et Gantt.
 - **Documents** : notes Markdown, pièces jointes, tags et aperçus hors ligne.
-- **Suivi des cours** : notes pondérées, simulation de résultats, bilan par session et export CSV.
-- **Recherche rapide** : accès aux projets, tâches, documents et cours depuis la palette de commandes (`⌘ K`).
+- **Suivi des cours** : séances récurrentes, évaluations avec affichage au calendrier, notes pondérées, simulation et bilan de session.
+- **Recherche rapide** : accès aux projets, tâches, documents, cours, sessions et évaluations depuis la palette de commandes (`⌘ K`).
 
 ## Développement
 

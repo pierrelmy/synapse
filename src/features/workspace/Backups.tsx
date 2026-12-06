@@ -23,7 +23,7 @@ export function Backups() {
   }
 
   return <>
-    <PageHeading title="Sauvegardes" description="Exporte ou restaure une archive avec tes projets, cours, notes et pièces jointes." />
+    <PageHeading title="Sauvegardes" description="Exporte ou restaure une archive avec tes projets, cours, évaluations et documents." />
     <section className="hub-panel">
       <div className="hub-actions">
         <button className="button button-primary" type="button" disabled={busy || preview !== null}
@@ -40,7 +40,7 @@ export function Backups() {
         <h2><Archive size={16} aria-hidden="true" /> Contenu de l’archive</h2>
         <dl>
           {([
-            ["Projets", preview.projects], ["Cours", preview.courses], ["Notes de cours", preview.grades],
+            ["Projets", preview.projects], ["Cours", preview.courses], ["Évaluations", preview.grades],
             ["Documents", preview.documents], ["Pièces jointes incluses", preview.attachments],
           ] as const).map(([label, count]) => <div key={label}><dt>{label}</dt><dd><AnimatedNumber value={count} /></dd></div>)}
         </dl>

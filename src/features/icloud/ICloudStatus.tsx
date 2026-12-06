@@ -49,7 +49,7 @@ export function ICloudStatus({ state, sync }: ReturnType<typeof useCloudSync>) {
   }
 
   return <>
-    <PageHeading title="iCloud" description="Synchronisation des projets, tâches, jalons, cours et notes de cours." />
+    <PageHeading title="iCloud" description="Synchronisation des projets, tâches, jalons, cours et résultats des évaluations." />
     <section className="hub-panel" aria-label="État iCloud">
       <p role="status">{account.isFetching ? "Vérification du statut iCloud…" :
         account.data === undefined ? "Impossible de vérifier le statut iCloud." : labels[account.data]}</p>
@@ -61,7 +61,8 @@ export function ICloudStatus({ state, sync }: ReturnType<typeof useCloudSync>) {
           <AnimatedNumber value={details.pending} /> en attente d’envoi · <AnimatedNumber value={details.blocked} /> en attente d’une relation ou d’une pondération
           {details.lastSync !== null && <> · Dernier échange {formatInstant(new Date(details.lastSync * 1000))}</>}
         </p>}
-        {confirmation && <p>Les données de cet appareil seront envoyées dans l’espace privé du compte iCloud connecté.</p>}
+        {confirmation && <p>Les éléments pris en charge seront envoyés dans l’espace privé de ton compte iCloud.
+          Les sessions, les séances et les réglages de calendrier des évaluations restent sur cet appareil.</p>}
         <div className="hub-actions">
           {details.enabled ? <>
             <button type="button" className="button button-primary" disabled={busy || sync.isFetching}

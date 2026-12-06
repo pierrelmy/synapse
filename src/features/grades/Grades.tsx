@@ -108,7 +108,7 @@ export function Grades() {
   );
 }
 
-type Editor = "course" | "new-grade" | "new-assessment" | Grade;
+type Editor = "course" | "new-assessment" | Grade;
 type Removal = { kind: "course" | "grade"; id: string; name: string };
 
 export function CoursePage() {
@@ -139,7 +139,7 @@ function CourseContent({ detail: { course, grades } }: { detail: CourseDetail })
   const [params, setParams] = useSearchParams();
   const [localEditor, setLocalEditor] = useState<Editor | null>(null);
   const assessmentId = params.get("evaluation");
-  const editor = localEditor ?? grades.find((grade) => grade.id === assessmentId && grade.assessment) ?? null;
+  const editor = localEditor ?? grades.find((grade) => grade.id === assessmentId) ?? null;
   function setEditor(next: Editor | null) {
     if (assessmentId) {
       const nextParams = new URLSearchParams(params);
@@ -163,6 +163,7 @@ function CourseContent({ detail: { course, grades } }: { detail: CourseDetail })
       cache.invalidateQueries({ queryKey: coursesKey }),
       cache.invalidateQueries({ queryKey: ["calendar"] }),
       cache.invalidateQueries({ queryKey: ["session-report"] }),
+      cache.invalidateQueries({ queryKey: ["search"] }),
     ]);
   }
 
@@ -199,7 +200,7 @@ function CourseContent({ detail: { course, grades } }: { detail: CourseDetail })
       <CourseMeetings key={course.id} course={course.id} />
       <section className="course-grades" aria-labelledby="course-grades-title">
         <div className="course-grades-heading">
-          <h2 id="course-grades-title">Notes du cours</h2>
+          <h2 id="course-grades-title">Évaluations du cours</h2>
           <div className="grades-actions">
             {grades.length > 1 && <div className="project-field grade-sort">
               <label htmlFor={sortId}>Trier par</label>
@@ -207,14 +208,12 @@ function CourseContent({ detail: { course, grades } }: { detail: CourseDetail })
                 {gradeSortOptions.map(({ label }, index) => <option key={label} value={index}>{label}</option>)}
               </select>
             </div>}
-            <button className="button" type="button" disabled={Boolean(editor)}
-              onClick={() => setEditor("new-assessment")}><Plus size={15} aria-hidden="true" /> Nouvelle évaluation</button>
             <button className="button button-primary" type="button" disabled={Boolean(editor)}
-              onClick={() => setEditor("new-grade")}><Plus size={15} aria-hidden="true" /> Nouvelle note</button>
+              onClick={() => setEditor("new-assessment")}><Plus size={15} aria-hidden="true" /> Ajouter une évaluation</button>
           </div>
         </div>
-        {(editor === "new-grade" || editor === "new-assessment" || editingGrade) && <AssessmentForm
-          key={editingGrade?.id ?? editor?.toString()} grade={editingGrade} newAssessment={editor === "new-assessment"}
+        {(editor === "new-assessment" || editingGrade) && <AssessmentForm
+          key={editingGrade?.id ?? "new-assessment"} grade={editingGrade}
           focusResult={Boolean(assessmentId && editingGrade?.id === assessmentId)}
           onCancel={() => setEditor(null)} onSave={async (input, change) => {
             const route = window.location.hash;
@@ -222,7 +221,7 @@ function CourseContent({ detail: { course, grades } }: { detail: CourseDetail })
             await refreshCourse();
             if (window.location.hash === route) setEditor(null);
           }} />}
-        {grades.length === 0 ? <p className="quiet-text">Aucune note pour ce cours.</p> : (
+        {grades.length === 0 ? <p className="quiet-text">Aucune évaluation pour ce cours.</p> : (
           <ul className="project-list grade-list">
             {sortedGrades.map((grade) => (
               <li key={grade.id} className="grade-row">
@@ -242,12 +241,12 @@ function CourseContent({ detail: { course, grades } }: { detail: CourseDetail })
                 </dl>
                 <div className="grades-actions grade-row-actions">
                   <button type="button" className="button" disabled={Boolean(editor)}
-                    aria-label={`Modifier la note ${grade.name}`} onClick={() => setEditor(grade)}>
+                    aria-label={`Modifier l’évaluation ${grade.name}`} onClick={() => setEditor(grade)}>
                     <Pencil size={15} aria-hidden="true" /><span>Modifier</span>
                   </button>
                   <button type="button" className="button grade-icon-button grade-delete" disabled={Boolean(editor)}
-                    title="Supprimer la note"
-                    aria-label={`Supprimer la note ${grade.name}`}
+                    title="Supprimer l’évaluation"
+                    aria-label={`Supprimer l’évaluation ${grade.name}`}
                     onClick={() => setRemoval({ kind: "grade", id: grade.id, name: grade.name })}>
                     <Trash2 size={16} aria-hidden="true" />
                   </button>
@@ -266,6 +265,8 @@ function CourseContent({ detail: { course, grades } }: { detail: CourseDetail })
               cache.invalidateQueries({ queryKey: ["sessions"] }),
               cache.invalidateQueries({ queryKey: ["calendar"] }),
               cache.invalidateQueries({ queryKey: ["calendar-course-selection"] }),
+              cache.invalidateQueries({ queryKey: ["session-report"] }),
+              cache.invalidateQueries({ queryKey: ["search"] }),
             ]);
             navigate("/notes", { replace: true });
           } else {
@@ -333,9 +334,9 @@ function RemovalDialog({ removal, onClose, onConfirm }: {
   return (
     <dialog className="grade-dialog" ref={dialog} aria-labelledby={titleId} aria-describedby={descriptionId}
       onCancel={(event) => { event.preventDefault(); if (!pending) onClose(); }}>
-      <h2 id={titleId}>{isCourse ? "Supprimer le cours ?" : "Supprimer la note ?"}</h2>
-      <p id={descriptionId}>{isCourse ? `« ${removal.name} » ainsi que ses notes et ses séances seront supprimés.` :
-        `La note « ${removal.name} » sera supprimée.`}</p>
+      <h2 id={titleId}>{isCourse ? "Supprimer le cours ?" : "Supprimer l’évaluation ?"}</h2>
+      <p id={descriptionId}>{isCourse ? `Le cours « ${removal.name} », ses évaluations et ses séances seront supprimés.` :
+        `L’évaluation « ${removal.name} » sera supprimée.`}</p>
       {error && <p role="alert" className="error-text">{error}</p>}
       <div className="form-actions">
         <button ref={cancel} className="button" type="button" onClick={onClose} disabled={pending}>Annuler</button>

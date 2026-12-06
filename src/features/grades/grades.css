@@ -114,6 +114,8 @@
   align-items: start;
 }
 .grade-links > * { min-width: 0; }
+.grade-calendar-toggle { display: flex; align-items: center; gap: 8px; width: fit-content; cursor: pointer; }
+.grade-calendar-toggle input { margin: 0; accent-color: var(--accent); }
 .grade-date-field { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .project-field .grade-date-field input { width: auto; max-width: 100%; }
 .course-grades { container-type: inline-size; }

@@ -175,13 +175,14 @@ function LinkFields({ projectId, target, grade, setProject, setTarget }: {
   );
 }
 
-export function AssessmentForm({ grade, newAssessment, focusResult, onSave, onCancel }: {
-  grade?: Grade; newAssessment?: boolean; focusResult?: boolean;
+export function AssessmentForm({ grade, focusResult, onSave, onCancel }: {
+  grade?: Grade; focusResult?: boolean;
   onSave: (input: GradeInput, change?: AssessmentChange) => Promise<void>; onCancel: () => void;
 }) {
   const { timeZone, formatTime } = useDateTime();
   const dateId = useId();
-  const [kind, setKind] = useState<AssessmentKind | "">(grade?.assessment?.kind ?? (newAssessment ? "exam" : ""));
+  const [showInCalendar, setShowInCalendar] = useState(Boolean(grade?.assessment));
+  const [kind, setKind] = useState<AssessmentKind>(grade?.assessment?.kind ?? "exam");
   const [startTime, setStartTime] = useState(grade?.assessment?.startTime ?? "");
   const [reminder, setReminder] = useState(grade?.assessment?.reminderHours?.toString() ?? "");
   const assessmentZone = grade?.assessment?.timeZone ?? timeZone;
@@ -191,40 +192,45 @@ export function AssessmentForm({ grade, newAssessment, focusResult, onSave, onCa
   const [projectId, setProjectId] = useState(grade?.link?.projectId ?? "");
   const [target, setTarget] = useState<Target | null>(grade?.link ? { kind: grade.link.kind, id: grade.link.id } : null);
   return (
-    <GradeForm title={grade ? (grade.assessment ? "Modifier l’évaluation" : "Modifier la note") :
-      newAssessment ? "Nouvelle évaluation" : "Nouvelle note"} initialName={grade?.name} onCancel={onCancel}
+    <GradeForm title={grade ? "Modifier l’évaluation" : "Nouvelle évaluation"} initialName={grade?.name} onCancel={onCancel}
       focusName={!focusResult}
       onSave={(name) => {
         const parsedWeight = parsePercent(weight);
         if (parsedWeight === null) throw new Error(percentError);
-        const change: AssessmentChange | undefined = kind ? {
+        const change: AssessmentChange | undefined = showInCalendar ? {
           action: "set", assessment: { kind, startTime: startTime || null, timeZone: assessmentZone,
             reminderHours: reminder ? Number(reminder) : null },
         } : grade?.assessment ? { action: "remove" } : undefined;
         return onSave({ name, date: date || null, ...parseScore(score), weight: parsedWeight, target }, change);
       }}>
       <div className="grade-percent-fields">
-        <label className="project-field">Résultat (% ou points)
+        <label className="project-field">Résultat (% ou points, facultatif)
           <input autoFocus={focusResult} maxLength={32} value={score} placeholder="85 ou 17/20" onChange={(event) => setScore(event.target.value)} />
         </label>
         <PercentField label="Pondération (%)" value={weight} setValue={setWeight} required />
       </div>
+      <label className="grade-calendar-toggle">
+        <input type="checkbox" checked={showInCalendar}
+          onChange={(event) => setShowInCalendar(event.target.checked)} />
+        Afficher au calendrier
+      </label>
       <div className="grade-percent-fields">
-        <label className="project-field">Évaluation au calendrier
-          <select value={kind} onChange={(event) => setKind(isAssessmentKind(event.target.value) ? event.target.value : "")}>
-            <option value="">Aucune</option>
+        {showInCalendar && <label className="project-field">Type au calendrier
+          <select value={kind} onChange={(event) => {
+            if (isAssessmentKind(event.target.value)) setKind(event.target.value);
+          }}>
             {Object.entries(assessmentLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
-        </label>
+        </label>}
         <div className="project-field">
-          <label htmlFor={dateId}>Date {!kind && <span>Facultatif</span>}</label>
+          <label htmlFor={dateId}>Date {!showInCalendar && <span>Facultatif</span>}</label>
           <div className="grade-date-field">
-            <DateInput id={dateId} required={Boolean(kind)} value={date} onChange={setDate} />
-            {!kind && date && <button className="button" type="button" onClick={() => setDate("")}>Effacer la date</button>}
+            <DateInput id={dateId} required={showInCalendar} value={date} onChange={setDate} />
+            {!showInCalendar && date && <button className="button" type="button" onClick={() => setDate("")}>Effacer la date</button>}
           </div>
         </div>
       </div>
-      {kind && <div className="grade-percent-fields">
+      {showInCalendar && <div className="grade-percent-fields">
         <label className="project-field">Heure (facultative)
           <TimeInput value={startTime} onChange={setStartTime} />
           <small className="quiet-text">{assessmentZone}</small>

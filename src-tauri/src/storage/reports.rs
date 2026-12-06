@@ -384,6 +384,21 @@ mod tests {
         .unwrap();
         assert!(calendar(&db, None, None, None).unwrap().is_empty());
         assert!(!ics(&db, None, None).unwrap().contains("VEVENT"));
+
+        grades::save_grade_with_assessment(
+            &db,
+            course,
+            Some(id),
+            input(Some("2027-03-21"), Some(8500)),
+            Some(AssessmentChange::Remove),
+        )
+        .unwrap();
+        let hit = workspace::search(&db, "physique intra").unwrap().remove(0);
+        assert_eq!(hit.path, format!("/notes/{course}?evaluation={id}"));
+        assert_eq!(hit.kind, "Évaluation");
+        let saved = grades::get(&db, course).unwrap().grades.remove(0);
+        assert!(saved.assessment.is_none());
+        assert_eq!(saved.score, Some(8500));
     }
 
     #[test]

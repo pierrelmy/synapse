@@ -263,7 +263,7 @@ function CourseResult({ course }: { course: CourseReport }) {
   return <div className="session-result">
     <strong>{course.assessed ? percentage.format(course.weighted / (course.assessed * fullPercent)) : "En attente"}</strong>
     <small>{completed ? `${course.letter ? `${course.letter} · ` : ""}${course.result}` :
-      `${percentage.format(course.assessed / fullPercent)} de la pondération notée`}</small>
+      `${course.assessed > 0 ? "Moyenne provisoire · " : ""}${percentage.format(course.assessed / fullPercent)} de la pondération notée`}</small>
   </div>;
 }
 

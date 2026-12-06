@@ -87,9 +87,9 @@ pub fn search(db: &Connection, query: &str) -> Result<Vec<SearchHit>, AppError> 
              FROM active_documents d JOIN active_projects p ON p.id = d.project_id WHERE d.state = 'ready'
          UNION ALL SELECT '/notes/' || id, name, '', 'Cours', '' FROM courses
          UNION ALL SELECT '/notes/' || c.id || '?evaluation=' || g.id, g.name, c.name,
-             CASE a.kind WHEN 'exam' THEN 'Examen' ELSE 'Remise' END,
-             CASE a.kind WHEN 'exam' THEN 'Évaluation examen' ELSE 'Évaluation remise' END
-             FROM grade_assessments a JOIN grades g ON g.id = a.grade_id JOIN courses c ON c.id = g.course_id
+             CASE a.kind WHEN 'exam' THEN 'Examen' WHEN 'submission' THEN 'Remise' ELSE 'Évaluation' END,
+             'Évaluation note ' || CASE a.kind WHEN 'exam' THEN 'examen' WHEN 'submission' THEN 'remise' ELSE '' END
+             FROM grades g JOIN courses c ON c.id = g.course_id LEFT JOIN grade_assessments a ON a.grade_id = g.id
          UNION ALL SELECT '/sessions?session=' || id, name,
              CASE archived WHEN 1 THEN 'Archives' ELSE '' END, 'Session', 'Session'
              FROM sessions"

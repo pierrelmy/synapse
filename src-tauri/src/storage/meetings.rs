@@ -117,6 +117,27 @@ pub struct Occurrence {
 pub struct Selection {
     show_all: bool,
     hidden: Vec<String>,
+    view: String,
+    session_id: Option<String>,
+    project_id: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CalendarView {
+    Month,
+    Week,
+    Day,
+}
+
+impl CalendarView {
+    fn as_str(&self) -> &'static str {
+        match self {
+            Self::Month => "month",
+            Self::Week => "week",
+            Self::Day => "day",
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -126,8 +147,20 @@ pub struct Selection {
     rename_all_fields = "camelCase"
 )]
 pub enum SelectionChange {
-    Mode { show_all: bool },
-    Course { course_id: Uuid, visible: bool },
+    Mode {
+        show_all: bool,
+    },
+    Course {
+        course_id: Uuid,
+        visible: bool,
+    },
+    View {
+        view: CalendarView,
+    },
+    Filters {
+        session_id: Option<Uuid>,
+        project_id: Option<Uuid>,
+    },
 }
 
 fn validation(field: &'static str, message: &'static str) -> AppError {
@@ -467,13 +500,15 @@ pub fn change_exception(
 }
 
 pub fn selection(db: &Connection) -> Result<Selection, AppError> {
-    let show_all = db
+    let (show_all, view, session_id, project_id) = db
         .query_row(
-            "SELECT coalesce((SELECT show_all_courses FROM calendar_settings WHERE id=1),1)",
+            "SELECT show_all_courses,view,session_id,project_id FROM calendar_settings WHERE id=1",
             [],
-            |row| row.get(0),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
         )
-        .map_err(storage_error)?;
+        .optional()
+        .map_err(storage_error)?
+        .unwrap_or_else(|| (true, CalendarView::Month.as_str().into(), None, None));
     let hidden = db
         .prepare("SELECT course_id FROM calendar_hidden_courses ORDER BY course_id")
         .map_err(storage_error)?
@@ -481,7 +516,13 @@ pub fn selection(db: &Connection) -> Result<Selection, AppError> {
         .map_err(storage_error)?
         .collect::<Result<_, _>>()
         .map_err(storage_error)?;
-    Ok(Selection { show_all, hidden })
+    Ok(Selection {
+        show_all,
+        hidden,
+        view,
+        session_id,
+        project_id,
+    })
 }
 
 fn set_mode(db: &Connection, show_all: bool) -> Result<(), AppError> {
@@ -514,6 +555,27 @@ pub fn change_selection(db: &Connection, change: SelectionChange) -> Result<Sele
             tx.execute(sql, [course_id.to_string()])
                 .map_err(storage_error)?;
             set_mode(&tx, false)?;
+        }
+        SelectionChange::View { view } => {
+            tx.execute(
+                "INSERT INTO calendar_settings (id,show_all_courses,view) VALUES (1,1,?1)
+                 ON CONFLICT(id) DO UPDATE SET view=excluded.view",
+                [view.as_str()],
+            )
+            .map_err(storage_error)?;
+        }
+        SelectionChange::Filters {
+            session_id,
+            project_id,
+        } => {
+            tx.execute(
+                "INSERT INTO calendar_settings (id,show_all_courses,session_id,project_id)
+                 VALUES (1,1,(SELECT id FROM sessions WHERE id=?1),
+                    (SELECT id FROM active_projects WHERE id=?2 AND (?1 IS NULL OR session_id=?1)))
+                 ON CONFLICT(id) DO UPDATE SET session_id=excluded.session_id,project_id=excluded.project_id",
+                params![session_id.map(|id| id.to_string()), project_id.map(|id| id.to_string())],
+            )
+            .map_err(storage_error)?;
         }
     }
     let saved = selection(&tx)?;

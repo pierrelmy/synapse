@@ -11,6 +11,7 @@ type PeriodProps = {
   today: string;
   events: Map<string, DisplayEvent[]>;
   openDay: (day: string) => void;
+  disabled: boolean;
 };
 
 const eventKey = (event: DisplayEvent) => `${event.kind}-${event.id}`;
@@ -38,7 +39,9 @@ function eventDescription(event: DisplayEvent, timeZone: string) {
   return `${event.project} · ${event.kind === "task" ? "Tâche" : "Jalon"}`;
 }
 
-export function CalendarMonth({ start, end, today, selected, events, openDay }: PeriodProps & { end: Date; selected: string }) {
+export function CalendarMonth({ start, end, today, selected, events, openDay, disabled }: PeriodProps & {
+  end: Date; selected: string;
+}) {
   const { formatDate, formatTime } = useDateTime();
   const offset = weekdayIndex(start);
   const length = Math.ceil((offset + end.getUTCDate()) / 7) * 7;
@@ -49,7 +52,7 @@ export function CalendarMonth({ start, end, today, selected, events, openDay }: 
       const key = dateKey(day);
       if (day < start || day > end) return <span key={key} className="calendar-blank" />;
       const items = events.get(key) ?? [];
-      return <button className="calendar-day" type="button" key={key} data-selected={key === selected}
+      return <button className="calendar-day" type="button" key={key} data-selected={key === selected} disabled={disabled}
         aria-current={key === today ? "date" : undefined}
         aria-label={`Ouvrir le ${formatDate(key, "full")}, ${items.length} ${items.length === 1 ? "événement" : "événements"}`}
         onClick={() => openDay(key)}>
@@ -103,7 +106,7 @@ function layoutMeetings(items: ReturnType<typeof timedItems>) {
   return placements;
 }
 
-export function CalendarTimeline({ start, today, events, openDay, dayCount, nowMinute }: PeriodProps & {
+export function CalendarTimeline({ start, today, events, openDay, dayCount, nowMinute, disabled }: PeriodProps & {
   dayCount: 1 | 7; nowMinute: number;
 }) {
   const { formatTime, formatDate, dateFormat, timeZone } = useDateTime();
@@ -129,7 +132,7 @@ export function CalendarTimeline({ start, today, events, openDay, dayCount, nowM
       <div className="calendar-week-header">
         {dayCount === 7 && <span />}
         {dayCount === 7 && days.map(({ date, key }, index) => <button className="calendar-week-day" type="button" key={key}
-          aria-current={key === today ? "date" : undefined} onClick={() => openDay(key)}>
+          aria-current={key === today ? "date" : undefined} disabled={disabled} onClick={() => openDay(key)}>
           <strong>{weekdays[index].slice(0, 3)}.</strong> {dateFormat === "local" ? shortDay.format(date) : formatDate(key)}
         </button>)}
         {days.some((day) => day.deadlines.length) && <>

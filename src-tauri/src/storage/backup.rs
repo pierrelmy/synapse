@@ -49,7 +49,10 @@ const TABLES: &[(&str, &str)] = &[
         "id,course_id,start_date,end_date,start_time,end_time,time_zone,format,interval_weeks,weekdays",
     ),
     ("calendar_hidden_courses", "course_id"),
-    ("calendar_settings", "id,show_all_courses"),
+    (
+        "calendar_settings",
+        "id,show_all_courses,view,session_id,project_id",
+    ),
     (
         "grade_assessments",
         "grade_id,kind,start_time,time_zone,reminder_hours",
@@ -395,7 +398,9 @@ fn replace_rows(db: &Connection, path: &Path) -> Result<(), AppError> {
                 .map_err(failed)?;
         }
         for (table, columns) in tables_for_version(version) {
-            let columns = if version < 11 {
+            let columns = if *table == "calendar_settings" && version < 14 {
+                "id,show_all_courses"
+            } else if version < 11 {
                 columns.trim_end_matches(",date")
             } else {
                 columns
@@ -563,6 +568,14 @@ mod tests {
                         visible: false,
                     },
                 )?;
+                let filters = serde_json::from_value(serde_json::json!({
+                    "kind": "filters",
+                    "sessionId": session,
+                    "projectId": project_id,
+                })).unwrap();
+                super::super::meetings::change_selection(db, filters)?;
+                let view = serde_json::from_value(serde_json::json!({ "kind": "view", "view": "week" })).unwrap();
+                super::super::meetings::change_selection(db, view)?;
                 Ok(course_id)
             })
             .unwrap();
@@ -603,7 +616,8 @@ mod tests {
                         .as_deref(),
                     Some("14:00")
                 );
-                assert!(workspace::sessions(db)?.sessions[0].archived);
+                let session = &workspace::sessions(db)?.sessions[0];
+                assert!(session.archived);
                 let meetings =
                     serde_json::to_value(super::super::meetings::list(db, course)?).unwrap();
                 assert_eq!(meetings[0]["format"], "in_person");
@@ -613,6 +627,9 @@ mod tests {
                     serde_json::to_value(super::super::meetings::selection(db)?).unwrap();
                 assert_eq!(selection["showAll"], false);
                 assert_eq!(selection["hidden"][0], course.to_string());
+                assert_eq!(selection["view"], "week");
+                assert_eq!(selection["sessionId"], session.id);
+                assert_eq!(selection["projectId"], project_id.to_string());
                 Ok(())
             })
             .unwrap();
@@ -681,6 +698,35 @@ mod tests {
         assert_eq!(
             destination.access(|db| get_project(db, id)).unwrap().name,
             "Archives"
+        );
+    }
+
+    #[test]
+    fn restores_previous_calendar_selection_with_default_view_and_filters() {
+        let temp = Temp::new();
+        let archive = temp.0.join("v13.synapsebackup");
+        let db = Connection::open(&archive).unwrap();
+        db.execute_batch(&super::super::MIGRATIONS[..13].join("\n"))
+            .unwrap();
+        db.pragma_update(None, "user_version", 13).unwrap();
+        db.execute(
+            "INSERT INTO calendar_settings (id,show_all_courses) VALUES (1,0)",
+            [],
+        )
+        .unwrap();
+        drop(db);
+        write_archive(&archive, &temp.0).unwrap();
+        let destination = temp.store("destination");
+        let preview = stage(&destination, &archive).unwrap();
+        restore(&destination, preview.token).unwrap();
+        let selection = destination
+            .access(super::super::meetings::selection)
+            .unwrap();
+        assert_eq!(
+            serde_json::to_value(selection).unwrap(),
+            serde_json::json!({
+                "showAll": false, "hidden": [], "view": "month", "sessionId": null, "projectId": null,
+            })
         );
     }
 }

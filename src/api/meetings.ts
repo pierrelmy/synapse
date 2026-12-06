@@ -24,8 +24,14 @@ export type ExceptionChange =
   { action: "cancel" | "restore" | "cancel_future" } |
   { action: "move"; slot: MeetingSlot } |
   { action: "move_future"; input: MeetingInput };
-export type CourseSelection = { showAll: boolean; hidden: string[] };
-type SelectionChange = { kind: "mode"; showAll: boolean } | { kind: "course"; courseId: string; visible: boolean };
+export type CalendarView = "month" | "week" | "day";
+export type CalendarFilters = { sessionId: string | null; projectId: string | null };
+export type CalendarSelection = CalendarFilters & { showAll: boolean; hidden: string[]; view: CalendarView };
+type SelectionChange =
+  { kind: "mode"; showAll: boolean } |
+  { kind: "course"; courseId: string; visible: boolean } |
+  { kind: "view"; view: CalendarView } |
+  ({ kind: "filters" } & CalendarFilters);
 
 export function isMeetingFormat(value: unknown): value is MeetingFormat {
   return typeof value === "string" && Object.prototype.hasOwnProperty.call(meetingFormats, value);
@@ -45,8 +51,11 @@ function isMeeting(value: unknown): value is Meeting {
     Array.isArray(value.weekdays) && value.weekdays.every((day) => Number.isInteger(day) && day >= 1 && day <= 7);
 }
 
-function isSelection(value: unknown): value is CourseSelection {
+function isSelection(value: unknown): value is CalendarSelection {
   return isRecord(value) && typeof value.showAll === "boolean" &&
+    (value.view === "month" || value.view === "week" || value.view === "day") &&
+    (value.sessionId === null || typeof value.sessionId === "string") &&
+    (value.projectId === null || typeof value.projectId === "string") &&
     Array.isArray(value.hidden) && value.hidden.every((id) => typeof id === "string");
 }
 

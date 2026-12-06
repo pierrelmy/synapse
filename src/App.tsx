@@ -2,7 +2,7 @@ import { ChevronRight } from "lucide-react";
 import { lazy, Suspense } from "react";
 import { Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { CommandPalette } from "./app/CommandPalette";
-import { navigation, settingsLink, updatesLink } from "./app/navigation";
+import { additionalCommands, navigation, settingsLink, updatesLink } from "./app/navigation";
 import { Appearance, useAppearance } from "./features/appearance/Appearance";
 import { DateTimeContext } from "./features/appearance/dateTime";
 import { NewProject, ProjectOverview, ProjectPage } from "./features/projects/ProjectPages";
@@ -45,7 +45,7 @@ export default function App() {
           <img className="brand-icon" src="/synapse.png" alt="" width={36} height={36} />
           <span>Synapse</span>
         </div>
-        <CommandPalette />
+        <CommandPalette commands={[...links, ...additionalCommands]} />
         <nav className="sidebar-navigation" aria-label="Navigation principale">
           <div className="sidebar-links">
             {navigation.map(({ path, label, icon: Icon }) => <NavLink className="navigation-link" key={path} to={path}>

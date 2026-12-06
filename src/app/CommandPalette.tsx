@@ -1,9 +1,10 @@
 import { Search } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
+import type { NavigationCommand } from "./navigation";
 
 const CommandPaletteContent = lazy(() => import("./CommandPaletteContent"));
 
-export function CommandPalette() {
+export function CommandPalette({ commands }: { commands: readonly NavigationCommand[] }) {
   const [state, setState] = useState<"unopened" | "open" | "closed">("unopened");
   const open = state === "open";
   const isMac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
@@ -27,7 +28,7 @@ export function CommandPalette() {
       <Search size={16} aria-hidden="true" /><span>Rechercher</span><kbd>{isMac ? "⌘ K" : "Ctrl K"}</kbd>
     </button>
     {state !== "unopened" && <Suspense fallback={null}>
-      <CommandPaletteContent open={open} onChangeOpen={(next) => setState(next ? "open" : "closed")} />
+      <CommandPaletteContent commands={commands} open={open} onChangeOpen={(next) => setState(next ? "open" : "closed")} />
     </Suspense>}
   </>;
 }

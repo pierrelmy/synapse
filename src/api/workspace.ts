@@ -19,7 +19,8 @@ const isDeadline = (v: unknown): v is Deadline => isRecord(v) && string(v.id) &&
   string(v.title) && string(v.project) && string(v.due) && typeof v.inherited === "boolean" &&
   (v.kind === "task" || v.kind === "milestone") && (v.reminder === null || count(v.reminder)) && count(v.blockedBy);
 const isHit = (v: unknown): v is SearchHit => isRecord(v) && typeof v.path === "string" &&
-  (v.path.startsWith("/projets/") || v.path.startsWith("/notes/")) && string(v.kind) && string(v.title) && string(v.context);
+  (v.path.startsWith("/projets/") || v.path.startsWith("/notes/") || v.path.startsWith("/sessions?session=")) &&
+  string(v.kind) && string(v.title) && string(v.context);
 const isSession = (v: unknown): v is Session => isRecord(v) && string(v.id) && string(v.name) && typeof v.archived === "boolean";
 const isMember = (v: unknown): v is Member => isRecord(v) && string(v.id) && string(v.name) &&
   (v.sessionId === null || string(v.sessionId)) && (v.kind === "course" || v.kind === "project");

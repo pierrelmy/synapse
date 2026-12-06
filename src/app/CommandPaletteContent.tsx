@@ -6,7 +6,7 @@ import ReactCmdkModule from "react-cmdk";
 import "react-cmdk/dist/cmdk.css";
 import { errorMessage } from "../api/registry";
 import { workspace } from "../api/workspace";
-import { commands } from "./navigation";
+import type { NavigationCommand } from "./navigation";
 import "./command-palette.css";
 
 // react-cmdk's CommonJS entry can be wrapped by the bundler as a default object.
@@ -16,13 +16,19 @@ const ReactCmdk = typeof ReactCmdkModule === "function"
 
 const normalize = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("fr");
 
-export default function CommandPaletteContent({ open, onChangeOpen }: { open: boolean; onChangeOpen: (open: boolean) => void }) {
+export default function CommandPaletteContent({ open, onChangeOpen, commands }: {
+  open: boolean; onChangeOpen: (open: boolean) => void; commands: readonly NavigationCommand[];
+}) {
   const [query, setQuery] = useState("");
   const [term, setTerm] = useState("");
   const [selected, setSelected] = useState(0);
   const navigate = useNavigate();
   const needle = query.trim();
-  const matches = commands.filter(({ label }) => normalize(label).includes(normalize(needle)));
+  const terms = needle ? normalize(needle).split(/\s+/) : [];
+  const matches = commands.filter(({ label, keywords }) => {
+    const text = normalize(`${label} ${keywords ?? ""}`);
+    return terms.every((term) => text.includes(term));
+  });
   const remote = useQuery({
     queryKey: ["search", term], queryFn: () => workspace.search(term),
     enabled: open && Boolean(term), networkMode: "always", retry: false, gcTime: 60_000,
@@ -63,7 +69,7 @@ export default function CommandPaletteContent({ open, onChangeOpen }: { open: bo
     <ReactCmdk isOpen={open} onChangeOpen={onChangeOpen} search={query}
       onChangeSearch={(value) => { setQuery(value.slice(0, 100)); setSelected(0); }}
       selected={current} onChangeSelected={setSelected}
-      placeholder="Projet, tâche, cours…" page="root"
+      placeholder="Page, projet, cours, évaluation…" page="root"
       footer={<div className="nexus-command-labels">
         <DialogTitle>Recherche globale</DialogTitle>
         <label htmlFor="command-palette-search-input">Rechercher dans Synapse</label>

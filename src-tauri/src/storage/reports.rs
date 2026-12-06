@@ -344,6 +344,9 @@ mod tests {
             Some("09:00")
         );
         let id: Uuid = grade.id.parse().unwrap();
+        let hit = workspace::search(&db, "physique examen").unwrap().remove(0);
+        assert_eq!(hit.path, format!("/notes/{course}?evaluation={id}"));
+        assert_eq!(hit.title, "Intra");
         let reminder = assessments::reminders(&db).unwrap().remove(0);
         assert_eq!(reminder["id"], format!("assessment-{id}"));
         assert_eq!(

@@ -85,7 +85,14 @@ pub fn search(db: &Connection, query: &str) -> Result<Vec<SearchHit>, AppError> 
          UNION ALL SELECT '/projets/' || d.project_id || '/documents/' || d.id, d.title, p.name, 'Document',
              coalesce(d.original_name,'') || ' ' || coalesce((SELECT group_concat(tag_key,' ') FROM document_tags WHERE document_id=d.id),'')
              FROM active_documents d JOIN active_projects p ON p.id = d.project_id WHERE d.state = 'ready'
-         UNION ALL SELECT '/notes/' || id, name, '', 'Cours', '' FROM courses"
+         UNION ALL SELECT '/notes/' || id, name, '', 'Cours', '' FROM courses
+         UNION ALL SELECT '/notes/' || c.id || '?evaluation=' || g.id, g.name, c.name,
+             CASE a.kind WHEN 'exam' THEN 'Examen' ELSE 'Remise' END,
+             CASE a.kind WHEN 'exam' THEN 'Évaluation examen' ELSE 'Évaluation remise' END
+             FROM grade_assessments a JOIN grades g ON g.id = a.grade_id JOIN courses c ON c.id = g.course_id
+         UNION ALL SELECT '/sessions?session=' || id, name,
+             CASE archived WHEN 1 THEN 'Archives' ELSE '' END, 'Session', 'Session'
+             FROM sessions"
     ).map_err(storage_error)?;
     let mut matches = Vec::new();
     let joined = terms.join(" ");
@@ -415,6 +422,9 @@ mod tests {
         assign(&db, MemberKind::Project, project, Some(id)).unwrap();
         assert!(deadlines(&db).unwrap().is_empty());
         assert_eq!(search(&db, "equipe reviser").unwrap()[0].kind, "Tâche");
+        let hit = search(&db, "session hiver").unwrap().remove(0);
+        assert_eq!(hit.path, format!("/sessions?session={id}"));
+        assert_eq!(hit.context, "Archives");
         assert_eq!(
             save_session(&db, Some(id), "Hiver".into(), false).unwrap(),
             saved_id

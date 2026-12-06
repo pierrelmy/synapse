@@ -189,6 +189,24 @@
 .simulator-result { display: grid; gap: 3px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
 .grade-original-score { display:block; color:var(--muted); font-weight:400; }
 .letter-scale h2 { font-size:16px; }
+.letter-scale-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); }
+.letter-scale-table {
+  width: 100%;
+  border-spacing: 0;
+  table-layout: fixed;
+  text-align: center;
+  background: var(--surface);
+}
+.letter-scale-table :is(th, td) + :is(th, td) { border-inline-start: 1px solid var(--line); }
+.letter-scale-table th { padding: 7px 5px 2px; font-size: 15px; overflow-wrap: anywhere; }
+.letter-scale-table td {
+  padding: 0 5px 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.letter-scale-scroll + form { margin-block-start: 12px; }
 
 .meeting-form h3 { margin-block: 0 12px; font-size: 15px; }
 .meeting-form-fields { display: grid; gap: 12px; min-inline-size: 0; padding: 0; margin: 0; border: 0; }

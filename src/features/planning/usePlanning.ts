@@ -23,6 +23,9 @@ export function usePlanningMutation<T>(projectId: string) {
   return useMutation({
     mutationFn: (operation: () => Promise<T>) => operation(),
     networkMode: "always",
-    onSuccess: () => cache.invalidateQueries({ queryKey: planningKey(projectId) }),
+    onSuccess: () => Promise.all([
+      cache.invalidateQueries({ queryKey: planningKey(projectId) }),
+      cache.invalidateQueries({ queryKey: ["deadlines"] }),
+    ]),
   });
 }

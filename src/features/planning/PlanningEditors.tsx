@@ -25,7 +25,7 @@ export function PlanningEditor({ section }: { section: Section }) {
   const [parameters] = useSearchParams();
   const query = usePlanning(project.id);
   const base = planningPath(project.id, section);
-  const viewSearch = planningViewSearch(parameters.get("vue"));
+  const viewSearch = planningViewSearch(parameters, section);
   const back = base + viewSearch;
   const backLabel = section === "taches" ? "Toutes les tâches" : "Tous les jalons";
   const title = section === "taches" ? "Tâche" : "Jalon";
@@ -220,7 +220,7 @@ function TaskEditor({ data, task, parent, milestone, back, viewSearch }: {
           </p>
         </div>
       </PlanningForm>
-      {task && <TaskDependencies project={project.id} task={task} tasks={tasks} base={base} />}
+      {task && <TaskDependencies project={project.id} task={task} tasks={tasks} base={base} search={viewSearch} />}
       {task && (
         <section className="planning-related" aria-labelledby="subtasks-heading">
           <div className="planning-related-header">

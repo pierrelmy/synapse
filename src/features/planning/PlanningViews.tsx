@@ -1,7 +1,7 @@
 import { Menu, MenuButton, MenuItem, MenuItems } from "@headlessui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useDateTime } from "../appearance/dateTime";
-import { CalendarDays, ChartGantt, Check, Circle, CircleCheck, CircleDot, Flag, GripVertical, Kanban, List, ListChecks, Plus } from "lucide-react";
+import { CalendarDays, ChartGantt, Check, Circle, CircleCheck, CircleDot, Flag, Kanban, List, ListChecks, Plus } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { isStatus, planning, statusLabels, statuses, type Milestone, type Status, type Task } from "../../api/planning";
@@ -13,6 +13,8 @@ import { AnimatedNumber } from "../../ui/AnimatedNumber";
 import { PageHeading } from "../../ui/PageHeading";
 import { hasTaskFilters, readTaskViewOptions, TaskViewOptions, taskFilterKeys, taskViewKeys, visibleTasks, type TaskViewOption } from "./TaskViewOptions";
 import { PlanningGantt } from "./PlanningGantt";
+import { PlanningKanban } from "./PlanningKanban";
+import { KanbanCardDetails } from "./KanbanCardDetails";
 import { taskHierarchy } from "./taskHierarchy";
 import { usePlanning, usePlanningMutation, usePlanningProject } from "./usePlanning";
 import "./planning.css";
@@ -157,8 +159,6 @@ export function PlanningView({ section }: { section: Section }) {
     networkMode: "always",
     onSuccess: (view, { projectId, section }) => cache.setQueryData(planningViewKey(projectId, section), view),
   });
-  const [dragged, setDragged] = useState<string>();
-  const [over, setOver] = useState<Status>();
   const [announcement, setAnnouncement] = useState("");
   const [restoreFocus, setRestoreFocus] = useState<string>();
   const viewOverride = parameters.get("vue");
@@ -168,7 +168,6 @@ export function PlanningView({ section }: { section: Section }) {
   const gantt = view === "gantt";
   const base = planningPath(project.id, section);
   const isTasks = section === "taches";
-  const inlineStatus = isTasks && !board && !gantt;
   const title = isTasks ? "Tâches" : "Jalons";
   const search = planningViewSearch(parameters, section);
   const options = readTaskViewOptions(parameters);
@@ -236,7 +235,7 @@ export function PlanningView({ section }: { section: Section }) {
     }
   }
 
-  async function move(entry: Entry, status: Status, restoreControlFocus = false) {
+  async function move(entry: Pick<Entry, "id" | "title" | "status">, status: Status, restoreControlFocus = false) {
     if (entry.status === status || mutation.isPending) return;
     setRestoreFocus(undefined);
     setAnnouncement("");
@@ -260,27 +259,14 @@ export function PlanningView({ section }: { section: Section }) {
       <li key={entry.id} className="planning-entry" data-depth={Math.min(entry.depth ?? 0, 3)}>
         <div className="planning-entry-summary">
           <div className="planning-entry-heading">
-            {board && (
-              <span className="planning-drag-handle" draggable={!mutation.isPending}
-                title="Glisser pour changer le statut"
-                onDragStart={(event) => {
-                  event.dataTransfer.setData("text/plain", entry.id);
-                  event.dataTransfer.effectAllowed = "move";
-                  setDragged(entry.id);
-                }}
-                onDragEnd={() => { setDragged(undefined); setOver(undefined); }}>
-                <GripVertical size={16} aria-hidden="true" />
-              </span>
-            )}
-            {inlineStatus ? (
-              <TaskStatusMenu entry={entry} pending={mutation.isPending} onChange={status => void move(entry, status, true)} />
-            ) : isTasks ? <StatusIcon status={entry.status} />
+            {isTasks
+              ? <TaskStatusMenu entry={entry} pending={mutation.isPending} onChange={status => void move(entry, status, true)} />
               : <Flag className="planning-milestone-icon" size={16} aria-hidden="true" />}
             <Link className="planning-entry-title" draggable={false} to={`${base}/${entry.id}${search}`}>{entry.title}</Link>
           </div>
           <div className="planning-metadata">{entry.metadata}</div>
         </div>
-        {!inlineStatus && (
+        {!isTasks && (
           <select id={`status-${entry.id}`} className="planning-select" data-status={entry.status}
             aria-label={`Statut de ${entry.title}`} value={entry.status} aria-disabled={mutation.isPending}
             onChange={(event) => {
@@ -334,7 +320,7 @@ export function PlanningView({ section }: { section: Section }) {
       {query.isPending && <p className="quiet-text" role="status">Chargement…</p>}
       {isTasks && dependencies.isError && <PlanningReadError error={dependencies.error} retry={() => void dependencies.refetch()} />}
       {waitingForRelations && dependencies.isPending && <p className="quiet-text" role="status">Chargement des dépendances…</p>}
-      {query.data && !waitingForRelations && (!hasItems || nothingMatches ? (
+      {query.data && !waitingForRelations && (!hasItems || (nothingMatches && !board) ? (
         <section className="empty-panel" aria-labelledby="empty-planning">
           <div className="empty-icon">{isTasks ? <ListChecks size={24} aria-hidden="true" /> : <Flag size={24} aria-hidden="true" />}</div>
           <h3 id="empty-planning">{nothingMatches && hasItems ? "Aucune tâche ne correspond" : isTasks ? "Aucune tâche" : "Aucun jalon"}</h3>
@@ -346,33 +332,15 @@ export function PlanningView({ section }: { section: Section }) {
           dependencies={dependencies.data ?? []} relationCounts={relationCounts} allTasks={allTasks}
           customOrder={Boolean(options.tri) && isTasks} base={base} search={search} />
       ) : board ? (
-        <div className="planning-board" aria-label={`Kanban des ${title.toLowerCase()}`}>
-          {statuses.map((status) => {
-            const cards = entries.filter((entry) => entry.status === status);
-            return (
-              <section key={status} className="planning-column" data-status={status} data-over={over === status}
-                aria-labelledby={`column-${status}`}
-                onDragOver={(event) => {
-                  if (!dragged) return;
-                  event.preventDefault();
-                  event.dataTransfer.dropEffect = "move";
-                  if (over !== status) setOver(status);
-                }}
-                onDrop={(event) => {
-                  if (!dragged) return;
-                  event.preventDefault();
-                  const entry = entries.find(item => item.id === dragged);
-                  if (entry) void move(entry, status);
-                  setDragged(undefined);
-                  setOver(undefined);
-                }}
-              >
-                <header><h3 id={`column-${status}`}><StatusIcon status={status} />{statusLabels[status]}</h3><span className="planning-count"><AnimatedNumber value={cards.length} /></span></header>
-                {cards.length ? <ul>{cards.map(renderEntry)}</ul> : <p className="quiet-text">Aucun élément</p>}
-              </section>
-            );
-          })}
-        </div>
+        <PlanningKanban key={base} cards={entries} label={`Kanban des ${title.toLowerCase()}`}
+          pending={mutation.isPending} statusIcon={status => <StatusIcon status={status} />}
+          onMove={(entry, status) => void move(entry, status)}
+          details={(id, close) => {
+            const item = (isTasks ? allTasks : milestones).find(item => item.id === id);
+            return item && <KanbanCardDetails key={id} item={item} projectId={project.id} search={search}
+              data={{ tasks: allTasks, milestones }} relations={relations} pending={mutation.isPending} error={mutation.error}
+              onClose={close} onStatusChange={status => void move(item, status)} />;
+          }} />
       ) : listGroups.length ? (
         <div className="planning-list-groups">
           {listGroups.filter(group => group.entries.length > 0).map(group => (

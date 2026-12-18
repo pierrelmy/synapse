@@ -80,8 +80,11 @@
 .planning-select[data-status="in_progress"] { color: var(--accent); background: var(--accent-wash); }
 .planning-board {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(190px, 1fr));
   gap: 12px;
+  overflow-x: auto;
+  padding: 3px;
+  margin: -3px;
 }
 .planning-column {
   min-width: 0;
@@ -104,26 +107,33 @@
 .planning-column > header span { font: 12px var(--mono); color: var(--muted); }
 .planning-column > p { margin-inline: 4px; font-size: 12px; }
 .planning-column ul { display: grid; gap: 7px; }
-.planning-column .planning-entry {
+.planning-kanban-card {
   display: grid;
-  justify-content: stretch;
-  justify-items: start;
-  padding: 9px;
+  gap: 5px;
+  width: 100%;
+  padding: 10px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: pan-y;
+  cursor: grab;
+}
+.planning-kanban-card:hover { border-color: var(--control-border); }
+.planning-kanban-card[data-drag-source="true"] { opacity: .3; }
+.planning-board[data-dragging="true"], .planning-board[data-dragging="true"] .planning-kanban-card { cursor: grabbing; }
+.planning-kanban-preview {
+  position: fixed;
+  z-index: 15;
+  pointer-events: none;
+  border-color: var(--accent);
+  box-shadow: 0 8px 20px #0003;
 }
 .planning-entry-heading { display: flex; align-items: flex-start; gap: 5px; }
-.planning-drag-handle {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 22px;
-  min-height: 24px;
-  color: var(--muted);
-}
-.planning-drag-handle[draggable="true"] { cursor: grab; }
-.planning-drag-handle[draggable="true"]:active { cursor: grabbing; }
 .planning-form-fields { display: grid; gap: 16px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .planning-related { max-width: 640px; margin-block-start: 24px; }
 .planning-related-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-block-end: 10px; }
@@ -131,8 +141,6 @@
 .assign-task { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-block-end: 12px; }
 .assign-task > div { flex: 1 0 170px; min-width: 0; }
 @media (max-width: 650px) {
-  .planning-board { grid-template-columns: 1fr; }
-  .planning-column { min-height: 108px; }
   .planning-entry[data-depth="3"] { --indent: 32px; }
 }
 
@@ -380,8 +388,6 @@
 .planning-column > header h3,
 .planning-related-header h3,
 .planning-relation-group h4 { display: flex; align-items: center; gap: 7px; }
-.planning-column .planning-entry { gap: 10px; padding: 10px; }
-.planning-column .planning-drag-handle { width: 16px; min-height: 22px; }
 .planning-list-groups { display: grid; gap: 16px; }
 .planning-list-groups h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 7px; font-size: 14px; }
 .planning-page[data-section="jalons"] .planning-metadata { align-items: center; }
@@ -489,3 +495,43 @@
   }
   .planning-status-menu button { min-height: 44px; }
 }
+
+.kanban-dialog { position: relative; z-index: 20; }
+.kanban-dialog-backdrop { position: fixed; inset: 0; background: #13131b70; }
+.kanban-dialog-position {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+.kanban-dialog-panel {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(100%, 510px);
+  max-height: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--panel-radius);
+  background: var(--surface);
+  box-shadow: 0 14px 50px #0004;
+}
+.kanban-dialog-header, .kanban-dialog-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 16px;
+}
+.kanban-dialog-header { justify-content: space-between; border-block-end: 1px solid var(--line); }
+.kanban-dialog-title { margin: 0; font-size: 19px; overflow-wrap: anywhere; }
+.kanban-dialog-close { flex: none; padding-inline: 8px; }
+.kanban-dialog-body { overflow: auto; padding: 14px 16px; }
+.kanban-dialog-properties { display: grid; gap: 10px; margin: 16px 0 0; font-size: 13px; }
+.kanban-dialog-properties > div { display: grid; grid-template-columns: minmax(90px, .65fr) minmax(0, 1.35fr); gap: 8px; }
+.kanban-dialog-properties dt { color: var(--muted); }
+.kanban-dialog-properties dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px; margin: 0; overflow-wrap: anywhere; }
+.kanban-dialog-body a { color: var(--accent); text-decoration: underline; overflow-wrap: anywhere; }
+.kanban-dialog-related { margin-block-start: 16px; }
+.kanban-dialog-related h3 { margin: 0 0 4px; font-size: 14px; }
+.kanban-dialog-related ul { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
+.kanban-dialog-related li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
+.kanban-dialog-footer { justify-content: end; border-block-start: 1px solid var(--line); }
